@@ -577,6 +577,13 @@ def evaluer(
             type_ = par_nom[nom].type
             k_par_type[type_] = k_par_type.get(type_, 0) + 1
 
+    # Groupes ouverts par catégorie (bloc) : "3 groupes d'allemands,
+    # 2 TD, ..." — jamais imposé d'avance, le solveur conclut.
+    k_par_bloc = {
+        bloc: sum(1 for nom in noms if eff.get(nom, 0) > 0)
+        for bloc, noms in groupes_par_bloc.items()
+    }
+
     detail = {
         "effectifs": {nom: eff.get(nom, 0) for nom in par_nom},
         "blocs": dict(blocs),
@@ -597,6 +604,7 @@ def evaluer(
         "f3_max": f3_max,
         "k": int(f2),
         "k_par_type": k_par_type,
+        "k_par_bloc": k_par_bloc,
         "types": sorted({g.type for g in par_nom.values()}),
         "criteres_actifs": list(actifs),
     }
