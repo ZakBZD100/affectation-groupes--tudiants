@@ -27,7 +27,7 @@ from groupes import construire_groupes_lv2  # noqa: E402
 ORDRE_TYPES = {"LV2": 0, "LV1": 1, "TP": 2, "TD": 3}
 
 
-def greedy(s, groupes, compat=None, tp_par_td=TP_PAR_TD):
+def greedy(s, groupes, compat=None):
     """Affectation gloutonne multi-type. Retourne (aff, eff) ou ({}, {})."""
     groupes = _normaliser_groupes(groupes)
     if not groupes:

@@ -102,7 +102,7 @@ def variantes_capacites(profil="standard", n_variantes=3, amplitude=0.2, seed=0)
 
 
 def construire_groupes(
-    etudiants, capacites, types=TYPES, marge=1, tp_par_td=TP_PAR_TD
+    etudiants, capacites, types=TYPES, marge=1
 ):
     """Propose un pool de groupes à partir des étudiants.
 
