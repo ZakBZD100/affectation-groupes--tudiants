@@ -45,8 +45,6 @@ import math
 from dataclasses import dataclass
 from math import ceil
 
-pass
-
 CRITERES = ("f1", "f2", "f3")
 POIDS_DEFAUT = {"f1": 0.25, "f2": 0.60, "f3": 0.15}
 BLOC_GLOBAL = "__global__"
