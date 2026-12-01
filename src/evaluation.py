@@ -45,7 +45,7 @@ import math
 from dataclasses import dataclass
 from math import ceil
 
-from groupes import TP_PAR_TD  # règle de l'établissement (C8), défaut 2
+pass
 
 CRITERES = ("f1", "f2", "f3")
 POIDS_DEFAUT = {"f1": 0.25, "f2": 0.60, "f3": 0.15}
@@ -243,7 +243,7 @@ def _effectifs(aff_multi):
     return eff
 
 
-def _verifier(s, par_nom, aff_multi, compat, restreints, blocs, tp_par_td=TP_PAR_TD):
+def _verifier(s, par_nom, aff_multi, compat, restreints, blocs, tp_par_td=None):
     violations = []
     types_presents = sorted({g.type for g in par_nom.values()})
 
@@ -477,7 +477,7 @@ def evaluer(
     blocs=None,
     poids=None,
     capacite_max=None,
-    tp_par_td=TP_PAR_TD,
+    tp_par_td=None,
 ):
     """Évalue une affectation et renvoie un `Resultat` avec un score dans [0, 1].
 
