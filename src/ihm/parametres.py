@@ -5,15 +5,16 @@ import tkinter as tk
 from tkinter import ttk
 
 from .chemins import SRC  # noqa: F401  (configure sys.path)
+from evaluation import POIDS_DEFAUT
 from groupes import PROFILS_CAPACITES
 
 
 class ParametresFrame(ttk.LabelFrame):
     def __init__(self, parent):
         super().__init__(parent, text=" 2. Paramètres du solveur ", padding=8)
-        self.f1 = tk.DoubleVar(value=0.30)
-        self.f2 = tk.DoubleVar(value=0.70)
-        self.f3 = tk.DoubleVar(value=0.15)
+        self.f1 = tk.DoubleVar(value=POIDS_DEFAUT["f1"])
+        self.f2 = tk.DoubleVar(value=POIDS_DEFAUT["f2"])
+        self.f3 = tk.DoubleVar(value=POIDS_DEFAUT["f3"])
         self.profil = tk.StringVar(value="standard")
         self.timeout = tk.DoubleVar(value=30.0)
         self.k_impose = tk.BooleanVar(value=False)
@@ -65,9 +66,9 @@ class ParametresFrame(ttk.LabelFrame):
         ttk.Button(bas, text="Réinitialiser", command=self.reinitialiser).pack(side="right")
 
     def reinitialiser(self):
-        self.f1.set(0.30)
-        self.f2.set(0.70)
-        self.f3.set(0.15)
+        self.f1.set(POIDS_DEFAUT["f1"])
+        self.f2.set(POIDS_DEFAUT["f2"])
+        self.f3.set(POIDS_DEFAUT["f3"])
         self.profil.set("standard")
         self.timeout.set(30.0)
         self.k_impose.set(False)

@@ -243,7 +243,7 @@ def _effectifs(aff_multi):
     return eff
 
 
-def _verifier(s, par_nom, aff_multi, compat, restreints, blocs, tp_par_td=None):
+def _verifier(s, par_nom, aff_multi, compat, restreints, blocs):
     violations = []
     types_presents = sorted({g.type for g in par_nom.values()})
 
@@ -477,7 +477,6 @@ def evaluer(
     blocs=None,
     poids=None,
     capacite_max=None,
-    tp_par_td=None,
 ):
     """Évalue une affectation et renvoie un `Resultat` avec un score dans [0, 1].
 
@@ -488,9 +487,11 @@ def evaluer(
     blocs         : {nom_groupe: bloc} ; None = inféré depuis les types/compat
     poids         : {"f1": w1, "f2": w2, "f3": w3}, 0.25/0.60/0.15 par défaut
     capacite_max  : Cmax imposé pour f2_min ; None = max des capacités du bloc
-    tp_par_td     : TP ouverts par TD ouvert (C8, règle établissement)
 
-    Une affectation invalide (C1, C2, C3, C4, C5a) renvoie `faisable=False`,
+    Le nombre de TP ouverts par TD n'est pas imposé : l'évaluateur vérifie
+    seulement la cohérence C4 (TP -> TD parent).
+
+    Une affectation invalide (C1, C2, C3, C4) renvoie `faisable=False`,
     `score=None` et la liste des violations.
     """
     s = dict(s)
@@ -511,7 +512,7 @@ def evaluer(
     }
 
     violations, eff = _verifier(
-        s, par_nom, aff_multi, compat, restreints, blocs, tp_par_td
+        s, par_nom, aff_multi, compat, restreints, blocs
     )
     if violations:
         return Resultat(

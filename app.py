@@ -45,10 +45,12 @@ def selftest():
         ],
         nom="selftest",
     )
+    from evaluation import POIDS_DEFAUT
+
     solution = resoudre_interface(
         instance,
         {
-            "poids": {"f1": 0.3, "f2": 0.7, "f3": 0.15},
+            "poids": dict(POIDS_DEFAUT),
             "profil": "standard",
             "timeout": 10,
             "k": None,

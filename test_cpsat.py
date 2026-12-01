@@ -28,9 +28,8 @@ from fractions import Fraction
 from ortools.sat.python import cp_model
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "src"))
+from evaluation import POIDS_DEFAUT  # noqa: E402  (source unique des poids)
 from groupes import Groupe, groupes_par_type  # noqa: E402
-
-POIDS_DEFAUT = {"f1": 0.3, "f2": 0.7, "f3": 0.15}
 
 
 # ---------------------------------------------------------------------------
@@ -518,6 +517,10 @@ def resoudre(s, groupes, k=None, compat=None, poids=None, comparer=False,
         "contraintes": len(m.Proto().constraints),
         "k": k_total,
         "k_par_type": k_par_type,
+        "k_par_bloc": {
+            b["cle"]: sum(1 for nom in b["groupes"] if ouv[nom])
+            for b in blocs
+        },
         "f1": f1_raw,
         "f1_norm": round(f1_norm, 6),
         "f1_max": f1_max_int / L if L else 0.0,
@@ -679,8 +682,8 @@ def test_indicateurs():
     assert statut == cp_model.OPTIMAL and sorted(eff.values()) == [3, 4, 4], eff
     assert ind["f1"] == 4 and ind["f1_norm"] == 0.25 and ind["maxmin"] == 1, ind
     avec, sans = (
-        _coefficients({"f1": 0.3, "f2": 0.7, "f3": 0.15}, 100, 10, 20, 150),
-        _coefficients({"f1": 0.3, "f2": 0.7, "f3": 0.0}, 100, 10, 20, 150),
+        _coefficients({"f1": 0.25, "f2": 0.60, "f3": 0.15}, 100, 10, 20, 150),
+        _coefficients({"f1": 0.25, "f2": 0.60, "f3": 0.0}, 100, 10, 20, 150),
     )
     assert len(avec) == len(sans) == 3 and avec[2] > 0 and sans[2] == 0
     print("7/8 indicateurs : 3/4/4, f1=4, f1_norm=0.25, max-min=1, f3 dans l'objectif")
