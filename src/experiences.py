@@ -77,6 +77,10 @@ def ligne_resultats(inst):
         "k_lv1": r_c.detail["k_par_type"].get("LV1", 0),
         "k_td": r_c.detail["k_par_type"].get("TD", 0),
         "k_tp": r_c.detail["k_par_type"].get("TP", 0),
+        "k_par_bloc": "; ".join(
+            "%s=%d" % (k, v)
+            for k, v in r_c.detail.get("k_par_bloc", {}).items()
+        ),
         "f1n_g": round(r_g.normalises["f1"], 3),
         "f1n_c": round(r_c.normalises["f1"], 3),
         "f2n_g": round(r_g.normalises["f2"], 3),
@@ -245,8 +249,8 @@ def ecrire_latex(instances, resultats, poids, reelles, chemin):
 
     blocs.append(
         _tableau(
-            "Résultats : groupes ouverts par type "
-            "(C8 : $k_{TP} = 2\\,k_{TD}$)",
+            "Résultats : groupes ouverts par type (le solveur décide de "
+            "l'ouverture ; contrainte C4 : TP -> TD parent)",
             ("Instance", "$n$", "$k_{LV2}$", "$k_{LV1}$", "$k_{TD}$",
              "$k_{TP}$"),
             ("l", "r", "r", "r", "r", "r"),
@@ -306,6 +310,66 @@ def ecrire_latex(instances, resultats, poids, reelles, chemin):
         )
 
 
+def etude_profils_marges(nb_instances=27):
+    """Sweep profil x marge : robustesse du solveur et du greedy."""
+    instances = toutes_les_instances()[:nb_instances]
+    lignes = []
+    for nom_profil in PROFILS_CAPACITES:
+        for marge in (0, 1, 2):
+            cap = PROFILS_CAPACITES[nom_profil]
+            scores_g, scores_c, ks, ts, faisables = [], [], [], [], 0
+            for inst in instances:
+                s, groupes, compat = preparer(inst)
+                # reconstruit les groupes avec ce profil/marge
+                groupes = construire_groupes(inst, cap, marge=marge)
+                compat = {
+                    e.id: [
+                        g.nom
+                        for g in groupes
+                        if g.type != "LV2" or g.nom.startswith(f"LV2_{e.lv2}_")
+                    ]
+                    for e in inst.etudiants
+                    if e.statut == "normal"
+                }
+                actifs = [e for e in inst.etudiants if e.statut == "normal"]
+                s = {e.id: e.lv2 for e in actifs}
+                t0 = time.perf_counter()
+                aff_g, _ = greedy(s, groupes, compat)
+                tg = time.perf_counter() - t0
+                r_g = evaluer(s, groupes, aff_g, compat=compat)
+                t0 = time.perf_counter()
+                _, aff_c, _, ind_c = resoudre(s, groupes, compat=compat)
+                tc = time.perf_counter() - t0
+                r_c = evaluer(s, groupes, aff_c, compat=compat)
+                if r_g.faisable and r_c.faisable:
+                    faisables += 1
+                    scores_g.append(r_g.score)
+                    scores_c.append(r_c.score)
+                    ks.append(ind_c["k"])
+                    ts.append(tc)
+            n = len(scores_c) or 1
+            lignes.append(
+                {
+                    "profil": nom_profil,
+                    "marge": marge,
+                    "nb_instances": len(instances),
+                    "faisables": faisables,
+                    "score_g_moy": round(sum(scores_g) / n, 3),
+                    "score_c_moy": round(sum(scores_c) / n, 3),
+                    "k_moy": round(sum(ks) / n, 2),
+                    "temps_c_moy": round(sum(ts) / n, 4),
+                }
+            )
+    os.makedirs(EXPORTS, exist_ok=True)
+    chemin = os.path.join(EXPORTS, "resultats_profils.csv")
+    with open(chemin, "w", newline="", encoding="utf-8-sig") as f:
+        writer = csv.DictWriter(f, fieldnames=list(lignes[0]))
+        writer.writeheader()
+        writer.writerows(lignes)
+    print("-> %s (%d lignes)" % (chemin, len(lignes)))
+    return lignes
+
+
 def main():
     instances = toutes_les_instances()
     print("%d instances" % len(instances))
@@ -337,6 +401,9 @@ def main():
             % (sum(g) / len(g), sum(c) / len(c), bons, len(resultats))
         )
         print("optimalite prouvee : %d/%d" % (opt, len(resultats)))
+
+    print("\\n=== Etude profils et marges ===")
+    etude_profils_marges()
 
     os.makedirs(EXPORTS, exist_ok=True)
     chemin_csv = os.path.join(EXPORTS, "resultats.csv")

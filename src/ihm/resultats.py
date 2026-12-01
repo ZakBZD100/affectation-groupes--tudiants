@@ -235,6 +235,12 @@ class ResultatsFrame(ttk.LabelFrame):
             lignes.append("")
             lignes.append("Delta (évaluateur) : %+.6f" % ind["delta_score_greedy"])
             lignes.append("Delta k            : %s" % ind.get("delta_k_greedy"))
+        kb = ind.get("k_par_bloc")
+        if kb:
+            lignes.append("")
+            lignes.append("Groupes ouverts par catégorie : " + "  ".join(
+                "%s=%d" % (k, v) for k, v in kb.items()
+            ))
         self.texte_comparaison.config(state="normal")
         self.texte_comparaison.delete("1.0", "end")
         self.texte_comparaison.insert("1.0", "\n".join(lignes))
