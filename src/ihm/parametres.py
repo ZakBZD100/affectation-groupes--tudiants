@@ -19,7 +19,6 @@ class ParametresFrame(ttk.LabelFrame):
         self.timeout = tk.DoubleVar(value=30.0)
         self.k_impose = tk.BooleanVar(value=False)
         self.k_valeur = tk.IntVar(value=0)
-        self.comparer = tk.BooleanVar(value=True)
         self.marge = tk.IntVar(value=1)
         self._construire()
 
@@ -60,9 +59,9 @@ class ParametresFrame(ttk.LabelFrame):
         bas.pack(fill="x", pady=(8, 0))
         ttk.Checkbutton(bas, text="Imposer k =", variable=self.k_impose).pack(side="left")
         ttk.Spinbox(bas, from_=1, to=100, textvariable=self.k_valeur, width=5).pack(side="left", padx=(4, 16))
-        ttk.Checkbutton(
-            bas, text="Comparer au greedy", variable=self.comparer
-        ).pack(side="left")
+        ttk.Label(
+            bas, text="Le greedy est toujours résolu pour la comparaison."
+        ).pack(side="left", padx=(8, 0))
         ttk.Button(bas, text="Réinitialiser", command=self.reinitialiser).pack(side="right")
 
     def reinitialiser(self):
@@ -73,7 +72,6 @@ class ParametresFrame(ttk.LabelFrame):
         self.timeout.set(30.0)
         self.k_impose.set(False)
         self.k_valeur.set(0)
-        self.comparer.set(True)
         self.marge.set(1)
 
     def get(self):
@@ -92,6 +90,5 @@ class ParametresFrame(ttk.LabelFrame):
             "profil": self.profil.get(),
             "timeout": timeout,
             "k": self.k_valeur.get() if self.k_impose.get() else None,
-            "comparer": self.comparer.get(),
             "marge": marge,
         }

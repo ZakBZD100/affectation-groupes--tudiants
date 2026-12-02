@@ -54,15 +54,19 @@ def selftest():
             "profil": "standard",
             "timeout": 10,
             "k": None,
-            "comparer": False,
+            "comparer": False,  # ignoré : l'interface force le greedy
             "marge": 1,
         },
     )
     statut = solution["ind"].get("statut")
     assert statut in ("OPTIMAL", "FEASIBLE"), statut
     assert len(solution["aff"]) == 12
-    print("selftest OK : statut=%s, score=%.4f, k=%s" % (
-        statut, solution["ind"]["score"], solution["ind"]["k"]
+    greedy = solution["ind"]["greedy"]
+    assert greedy["faisable"], greedy
+    delta = solution["ind"]["delta_score_greedy"]
+    assert delta is not None
+    print("selftest OK : statut=%s, score=%.4f, k=%s, greedy=%.4f (delta=%+.4f)" % (
+        statut, solution["ind"]["score"], solution["ind"]["k"], greedy["score"], delta
     ))
 
 

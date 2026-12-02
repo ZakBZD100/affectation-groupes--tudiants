@@ -72,11 +72,17 @@ def test_resolution_et_exports():
         "profil": "standard",
         "timeout": 10,
         "k": None,
-        "comparer": True,
+        # Même avec cette valeur, le greedy doit être lancé : l'UI le force.
+        "comparer": False,
         "marge": 1,
     }
     solution = resoudre_interface(inst, params)
     assert solution["aff"] and solution["ind"].get("statut") in ("OPTIMAL", "FEASIBLE")
+    assert solution["evaluation"] is not None and solution["evaluation"].faisable
+    greedy = solution["ind"]["greedy"]
+    assert greedy["faisable"] and greedy["score"] is not None
+    assert solution["ind"]["delta_score_greedy"] is not None
+    assert solution["ind"]["delta_k_greedy"] is not None
     with tempfile.TemporaryDirectory() as dossier:
         chemins = exporter_solution(inst, solution, dossier)
         assert sorted(os.path.basename(p) for p in chemins.values()) == sorted(
@@ -97,7 +103,7 @@ def test_resolution_et_exports():
             assert len(lignes_r) == 12
             assert all(r["respecte_choix"] == "True" for r in lignes_r)
             assert all(r["td_parent"] == r["groupe_td"] for r in lignes_r)
-    print("4/7 résolution + 3 CSV OK (en-têtes, 12 lignes, C3/C4)")
+    print("4/7 résolution + 3 CSV OK (greedy systématique, 12 lignes, C3/C4)")
 
 
 def test_explorateur():
@@ -137,7 +143,6 @@ def test_resolution_lots_et_export_groupe():
         "profil": "standard",
         "timeout": 10,
         "k": None,
-        "comparer": True,
         "marge": 1,
     }
     vus = []
@@ -147,6 +152,7 @@ def test_resolution_lots_et_export_groupe():
     assert len(solutions) == 2
     assert [i for i, _t, _n in vus] == [1, 2]
     assert all(s["aff"] for s in solutions)
+    assert all(s["ind"]["greedy"]["faisable"] for s in solutions)
     assert resoudre_lots(instances, params, annuler=lambda: True) == []
 
     with tempfile.TemporaryDirectory() as dossier:
