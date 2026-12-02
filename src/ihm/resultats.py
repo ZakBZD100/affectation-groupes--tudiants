@@ -30,8 +30,10 @@ METRIQUES = (
     ("f3_norm", "f3 normé"),
     ("score", "Score solveur"),
     ("score_evaluateur", "Score évaluateur"),
+    ("score_greedy", "Score greedy"),
+    ("k_greedy", "Groupes greedy"),
     ("taux_occupation", "Occupation"),
-    ("delta_score_greedy", "Delta vs greedy"),
+    ("delta_score_greedy", "Delta éval. vs greedy"),
 )
 
 
@@ -171,6 +173,10 @@ class ResultatsFrame(ttk.LabelFrame):
         valeurs = dict(ind)
         if evaluation is not None and evaluation.score is not None:
             valeurs["score_evaluateur"] = round(evaluation.score, 6)
+        greedy = ind.get("greedy", {})
+        if greedy.get("faisable"):
+            valeurs["score_greedy"] = round(greedy.get("score", 0), 6)
+            valeurs["k_greedy"] = greedy.get("k")
         for cle, _titre in METRIQUES:
             valeur = valeurs.get(cle, "—")
             if isinstance(valeur, float):
@@ -212,9 +218,11 @@ class ResultatsFrame(ttk.LabelFrame):
                 ),
             )
 
-        greedy = ind.get("greedy", {})
+        # Les deux méthodes sont notées par le même évaluateur : c'est la seule
+        # comparaison homogène. Le score du solveur CP-SAT (poids 0.3/0.7/0.15)
+        # est affiché séparément, car il ne suit pas les poids de l'évaluateur.
         lignes = [
-            "Méthode        Score       k     f1      f3",
+            "Méthode        Score éval.     k     f1      f3",
             "------------------------------------------------",
         ]
         if greedy.get("faisable"):
@@ -227,14 +235,31 @@ class ResultatsFrame(ttk.LabelFrame):
                     greedy.get("f3"),
                 )
             )
+        else:
+            lignes.append("Greedy         non faisable")
+        if evaluation is not None and evaluation.faisable:
+            lignes.append(
+                "CP-SAT         %.6f   %s   %.3f   %s"
+                % (
+                    evaluation.score,
+                    evaluation.detail.get("k"),
+                    evaluation.criteres.get("f1", 0),
+                    evaluation.criteres.get("f3"),
+                )
+            )
+        else:
+            lignes.append("CP-SAT         non faisable")
+        lignes.append("")
         lignes.append(
-            "CP-SAT         %.6f   %s   %.3f   %s"
-            % (ind.get("score", 0), ind.get("k"), ind.get("f1", 0), ind.get("f3"))
+            "Score solveur CP-SAT : %.6f (poids 0.3/0.7/0.15)"
+            % ind.get("score", 0)
         )
         if ind.get("delta_score_greedy") is not None:
-            lignes.append("")
-            lignes.append("Delta (évaluateur) : %+.6f" % ind["delta_score_greedy"])
-            lignes.append("Delta k            : %s" % ind.get("delta_k_greedy"))
+            lignes.append(
+                "Delta évaluateur (CP-SAT - Greedy) : %+.6f"
+                % ind["delta_score_greedy"]
+            )
+            lignes.append("Delta k : %s" % ind.get("delta_k_greedy"))
         kb = ind.get("k_par_bloc")
         if kb:
             lignes.append("")

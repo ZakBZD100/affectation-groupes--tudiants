@@ -36,7 +36,7 @@ Cinq onglets :
    choix_tardif`) ou génération aléatoire reproductible (graine `blake2b`,
    unitaire / lot / cas extrêmes).
 2. **Paramètres** — poids f1/f2/f3, profil de capacités, timeout, `k` imposé ou
-   libre, marge de groupes, comparaison au greedy.
+   libre, marge de groupes. Le greedy est toujours résolu en plus de CP-SAT.
 3. **Résolution lots** — choix explicite du mode :
    - *Unitaire* : un récapitulatif affiche la source, le nom, l'effectif, la
      graine et le profil de **l'unique instance** définie dans l'onglet Données,
@@ -48,8 +48,11 @@ Cinq onglets :
      l'onglet Résultats. L'export écrit les **3 CSV groupés** (une ligne par
      instance) dans le dossier choisi.
 4. **Résultats** — métriques du solveur, affectations par étudiant, groupes
-   ouverts et comparaison greedy/CP-SAT ; export des trois CSV et d'un rapport
-   JSON. La résolution tourne dans un thread, l'interface reste responsive.
+   ouverts et comparaison greedy/CP-SAT. Les deux méthodes sont lancées et
+   notées par **le même évaluateur** (`score éval.`, `k`, `f1`, `f3`, delta) ;
+   le score propre au solveur CP-SAT (poids 0,3/0,7/0,15) est affiché à part.
+   Export des trois CSV et d'un rapport JSON. La résolution tourne dans un
+   thread, l'interface reste responsive.
 5. **Instances pré-calculées** — exploration des 27 instances de `exports/`
    sans relancer le solveur.
 

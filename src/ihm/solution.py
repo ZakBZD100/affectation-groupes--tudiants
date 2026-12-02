@@ -35,7 +35,9 @@ def resoudre_interface(instance, params):
         k=params.get("k"),
         compat=compat,
         poids=params["poids"],
-        comparer=params.get("comparer", True),
+        # Le greedy est toujours lancé : la comparaison de l'UI repose sur le
+        # même évaluateur pour les deux méthodes, elle doit donc être réelle.
+        comparer=True,
         timeout=params.get("timeout"),
     )
     evaluation = evaluer(s, groupes, aff, compat=compat) if aff else None

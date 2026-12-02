@@ -19,18 +19,19 @@ from .resultats import exporter_solutions
 from .solution import resoudre_lots
 
 COLONNES_LOT = (
-    ("nom", "Instance", 210),
-    ("source", "Source", 110),
-    ("n", "n", 50),
-    ("statut", "Statut", 100),
-    ("score", "Score", 85),
-    ("f1_norm", "f1 normé", 85),
-    ("f2_norm", "f2 normé", 85),
-    ("f3_norm", "f3 normé", 85),
-    ("k", "k", 45),
-    ("gap", "Gap", 80),
-    ("temps_s", "Temps (s)", 85),
-    ("delta", "Δ greedy", 90),
+    ("nom", "Instance", 200),
+    ("source", "Source", 100),
+    ("n", "n", 45),
+    ("statut", "Statut", 95),
+    ("score_eval", "Score éval.", 90),
+    ("greedy", "Greedy", 80),
+    ("f1_norm", "f1 normé", 75),
+    ("f2_norm", "f2 normé", 75),
+    ("f3_norm", "f3 normé", 75),
+    ("k", "k", 40),
+    ("gap", "Gap", 70),
+    ("temps_s", "Temps (s)", 75),
+    ("delta", "Δ éval. greedy", 100),
 )
 
 
@@ -360,12 +361,18 @@ class ResolutionLotsFrame(ttk.Frame):
 
     def _inserer_ligne(self, solution):
         ind = solution.get("ind", {})
+        evaluation = solution.get("evaluation")
+        score_eval = (
+            evaluation.score if evaluation is not None and evaluation.faisable else None
+        )
+        greedy = ind.get("greedy", {})
         valeurs = (
             solution["instance"].nom,
             self.source_par_nom.get(solution["instance"].nom, ""),
             solution["instance"].n,
             ind.get("statut", "?"),
-            self._formater(ind.get("score")),
+            self._formater(score_eval),
+            self._formater(greedy.get("score") if greedy.get("faisable") else None),
             self._formater(ind.get("f1_norm")),
             self._formater(ind.get("f2_norm")),
             self._formater(ind.get("f3_norm")),
