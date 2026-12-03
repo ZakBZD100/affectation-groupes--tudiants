@@ -39,6 +39,7 @@ def resoudre_interface(instance, params):
         # même évaluateur pour les deux méthodes, elle doit donc être réelle.
         comparer=True,
         timeout=params.get("timeout"),
+        k_par_type=params.get("k_par_type"),
     )
     evaluation = evaluer(s, groupes, aff, compat=compat) if aff else None
     return {

@@ -20,6 +20,11 @@ class ParametresFrame(ttk.LabelFrame):
         self.k_impose = tk.BooleanVar(value=False)
         self.k_valeur = tk.IntVar(value=0)
         self.marge = tk.IntVar(value=1)
+        # k par catégorie : chaque type peut être fixé indépendamment.
+        self.k_types = {
+            t: (tk.BooleanVar(value=False), tk.IntVar(value=0))
+            for t in ("LV2", "LV1", "TD", "TP")
+        }
         self._construire()
 
     def _construire(self):
@@ -55,6 +60,17 @@ class ParametresFrame(ttk.LabelFrame):
         ttk.Label(courant, text="Marge de groupes :").pack(side="left")
         ttk.Spinbox(courant, from_=0, to=5, textvariable=self.marge, width=4).pack(side="left", padx=4)
 
+        cat = ttk.Frame(self)
+        cat.pack(fill="x", pady=(8, 0))
+        ttk.Label(cat, text="k par catégorie :").pack(side="left")
+        for type_, (actif, valeur) in self.k_types.items():
+            ttk.Checkbutton(cat, text=type_, variable=actif).pack(
+                side="left", padx=(10, 2)
+            )
+            ttk.Spinbox(cat, from_=0, to=100, textvariable=valeur, width=4).pack(
+                side="left"
+            )
+
         bas = ttk.Frame(self)
         bas.pack(fill="x", pady=(8, 0))
         ttk.Checkbutton(bas, text="Imposer k =", variable=self.k_impose).pack(side="left")
@@ -73,6 +89,9 @@ class ParametresFrame(ttk.LabelFrame):
         self.k_impose.set(False)
         self.k_valeur.set(0)
         self.marge.set(1)
+        for actif, valeur in self.k_types.values():
+            actif.set(False)
+            valeur.set(0)
 
     def get(self):
         """Retourne les paramètres validés, prêts pour `resoudre`."""
@@ -85,10 +104,21 @@ class ParametresFrame(ttk.LabelFrame):
         marge = self.marge.get()
         if marge < 0:
             raise ValueError("la marge doit être >= 0")
+        k_par_type = {
+            type_: variable.get()
+            for type_, (actif, variable) in self.k_types.items()
+            if actif.get()
+        }
+        for type_, valeur in k_par_type.items():
+            if valeur < 0:
+                raise ValueError(
+                    "k par catégorie (%s) doit être >= 0" % type_
+                )
         return {
             "poids": poids,
             "profil": self.profil.get(),
             "timeout": timeout,
             "k": self.k_valeur.get() if self.k_impose.get() else None,
+            "k_par_type": k_par_type or None,
             "marge": marge,
         }
