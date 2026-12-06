@@ -16,5 +16,5 @@ docs/*.html
 docs/*.txt
 docs/Sujet/
 
-# annotations du prof : restent en local, jamais poussees
+# copies annotées des diapositives : restent en local, jamais poussées
 *_annote*.pdf

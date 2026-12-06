@@ -99,7 +99,7 @@ rejoue le solveur sur les quatre profils de capacités et deux variantes
 aléatoires. Résultat attendu :
 
 ```
-8/8 tests passent
+9/9 tests passent
 ```
 
 ```bash
@@ -296,7 +296,7 @@ une décision du modèle, pas une donnée.
 ## Structure du dépôt
 
 ```
-test_cpsat.py                  solveur CP-SAT multi-type + 8 tests
+test_cpsat.py                  solveur CP-SAT multi-type + 9 tests
 src/generateur_instances.py    générateur (étudiants seuls) + historique
 src/groupes.py                 profils de capacités, pool de groupes, TP/TD
 src/evaluation.py              évaluation post-hoc f1/f2/f3 et contraintes
