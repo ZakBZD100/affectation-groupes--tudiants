@@ -399,8 +399,7 @@ class ResolutionLotsFrame(ttk.Frame):
                 parent=self,
             )
             return
-        self.app.resultats.afficher(solution)
-        self.app.notebook.select(self.app.resultats)
+        self.app.afficher_solution(solution)
 
     def exporter(self):
         if not self.solutions:

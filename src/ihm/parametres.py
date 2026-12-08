@@ -5,6 +5,7 @@ import tkinter as tk
 from tkinter import ttk
 
 from .chemins import SRC  # noqa: F401  (configure sys.path)
+from .donnees import LANGUES
 from evaluation import POIDS_DEFAUT
 from groupes import PROFILS_CAPACITES
 
@@ -24,6 +25,11 @@ class ParametresFrame(ttk.LabelFrame):
         self.k_types = {
             t: (tk.BooleanVar(value=False), tk.IntVar(value=0))
             for t in ("LV2", "LV1", "TD", "TP")
+        }
+        # k par langue : pour le LV2, un bloc par langue choisie.
+        self.k_langues = {
+            langue: (tk.BooleanVar(value=False), tk.IntVar(value=0))
+            for langue in LANGUES
         }
         self._construire()
 
@@ -71,6 +77,17 @@ class ParametresFrame(ttk.LabelFrame):
                 side="left"
             )
 
+        langues = ttk.Frame(self)
+        langues.pack(fill="x", pady=(4, 0))
+        ttk.Label(langues, text="k par langue (LV2) :").pack(side="left")
+        for langue, (actif, valeur) in self.k_langues.items():
+            ttk.Checkbutton(langues, text=langue, variable=actif).pack(
+                side="left", padx=(10, 2)
+            )
+            ttk.Spinbox(langues, from_=0, to=100, textvariable=valeur, width=4).pack(
+                side="left"
+            )
+
         bas = ttk.Frame(self)
         bas.pack(fill="x", pady=(8, 0))
         ttk.Checkbutton(bas, text="Imposer k =", variable=self.k_impose).pack(side="left")
@@ -90,6 +107,9 @@ class ParametresFrame(ttk.LabelFrame):
         self.k_valeur.set(0)
         self.marge.set(1)
         for actif, valeur in self.k_types.values():
+            actif.set(False)
+            valeur.set(0)
+        for actif, valeur in self.k_langues.values():
             actif.set(False)
             valeur.set(0)
 
@@ -114,11 +134,22 @@ class ParametresFrame(ttk.LabelFrame):
                 raise ValueError(
                     "k par catégorie (%s) doit être >= 0" % type_
                 )
+        k_par_bloc = {
+            langue: variable.get()
+            for langue, (actif, variable) in self.k_langues.items()
+            if actif.get()
+        }
+        for langue, valeur in k_par_bloc.items():
+            if valeur < 0:
+                raise ValueError(
+                    "k par langue (%s) doit être >= 0" % langue
+                )
         return {
             "poids": poids,
             "profil": self.profil.get(),
             "timeout": timeout,
             "k": self.k_valeur.get() if self.k_impose.get() else None,
             "k_par_type": k_par_type or None,
+            "k_par_bloc": k_par_bloc or None,
             "marge": marge,
         }

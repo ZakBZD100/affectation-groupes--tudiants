@@ -219,8 +219,8 @@ class ResultatsFrame(ttk.LabelFrame):
             )
 
         # Les deux méthodes sont notées par le même évaluateur : c'est la seule
-        # comparaison homogène. Le score du solveur CP-SAT (poids 0.3/0.7/0.15)
-        # est affiché séparément, car il ne suit pas les poids de l'évaluateur.
+        # comparaison homogène. Le score propre au solveur CP-SAT est affiché
+        # séparément car il suit les poids choisis dans l'onglet Paramètres.
         lignes = [
             "Méthode        Score éval.     k     f1      f3",
             "------------------------------------------------",
@@ -251,9 +251,14 @@ class ResultatsFrame(ttk.LabelFrame):
             lignes.append("CP-SAT         non faisable")
         lignes.append("")
         lignes.append(
-            "Score solveur CP-SAT : %.6f (poids 0.3/0.7/0.15)"
+            "Score solveur CP-SAT : %.6f (poids de l'interface)"
             % ind.get("score", 0)
         )
+        if "gap" in ind:
+            lignes.append(
+                "Gap : certificat d'optimalité (0 = optimalité prouvée ; "
+                "> 0 = preuve interrompue par le timeout)."
+            )
         if ind.get("delta_score_greedy") is not None:
             lignes.append(
                 "Delta évaluateur (CP-SAT - Greedy) : %+.6f"
@@ -263,7 +268,7 @@ class ResultatsFrame(ttk.LabelFrame):
         kb = ind.get("k_par_bloc")
         if kb:
             lignes.append("")
-            lignes.append("Groupes ouverts par catégorie : " + "  ".join(
+            lignes.append("Groupes ouverts par bloc (langue/type) : " + "  ".join(
                 "%s=%d" % (k, v) for k, v in kb.items()
             ))
         self.texte_comparaison.config(state="normal")

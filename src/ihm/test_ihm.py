@@ -34,7 +34,7 @@ def test_saisie_manuelle():
         pass
     else:
         raise AssertionError("LV2 inconnue acceptée")
-    print("1/7 saisie manuelle OK (ids 1..n, statuts, distribution)")
+    print("1/8 saisie manuelle OK (ids 1..n, statuts, distribution)")
 
 
 def test_import_csv():
@@ -50,7 +50,7 @@ def test_import_csv():
         inst = instance_depuis_lignes(lignes, nom="import")
         assert [e.id for e in inst.etudiants] == [1, 2]
         assert inst.etudiants[1].choix_tardif is True
-    print("2/7 import CSV OK (BOM, alias de colonnes, renommage des ids)")
+    print("2/8 import CSV OK (BOM, alias de colonnes, renommage des ids)")
 
 
 def test_generation_reproductible():
@@ -58,7 +58,7 @@ def test_generation_reproductible():
     b = generer_instance(n=50, seed=7)
     assert a == b
     assert generer_instance(n=50, seed=8) != a
-    print("3/7 génération blake2b reproductible OK")
+    print("3/8 génération blake2b reproductible OK")
 
 
 def test_resolution_et_exports():
@@ -103,7 +103,7 @@ def test_resolution_et_exports():
             assert len(lignes_r) == 12
             assert all(r["respecte_choix"] == "True" for r in lignes_r)
             assert all(r["td_parent"] == r["groupe_td"] for r in lignes_r)
-    print("4/7 résolution + 3 CSV OK (greedy systématique, 12 lignes, C3/C4)")
+    print("4/8 résolution + 3 CSV OK (greedy systématique, 12 lignes, C3/C4)")
 
 
 def test_explorateur():
@@ -111,7 +111,7 @@ def test_explorateur():
     lignes = lire_csv(chemin)
     assert len(lignes) == 27
     assert all(ligne["nom"] for ligne in lignes)
-    print("5/7 explorateur OK (27 instances lues)")
+    print("5/8 explorateur OK (27 instances lues)")
 
 
 def test_instances_precalculees():
@@ -126,7 +126,7 @@ def test_instances_precalculees():
         assert all(e.statut in ("normal", "cesure", "redoublant") for e in instance.etudiants)
     noms = [c["instance"].nom for c in candidats]
     assert len(set(noms)) == 27
-    print("6/7 instances pré-calculées reconstruites OK (27, uniques)")
+    print("6/8 instances pré-calculées reconstruites OK (27, uniques)")
 
 
 def test_resolution_lots_et_export_groupe():
@@ -169,7 +169,42 @@ def test_resolution_lots_et_export_groupe():
                     assert len(list(lecture)) == 2
                 else:
                     assert len(list(lecture)) == 22
-    print("7/7 résolution lots + export groupé OK (2 instances, 22 étudiants)")
+    print("7/8 résolution lots + export groupé OK (2 instances, 22 étudiants)")
+
+
+def test_k_par_langue_interface():
+    """Le pont UI transmet k_par_bloc et le solveur le respecte par langue."""
+    lignes = [
+        {"lv2": "Allemand" if i < 8 else "Espagnol", "statut": "normal"}
+        for i in range(16)
+    ]
+    inst = instance_depuis_lignes(lignes, nom="test_langues", seed=3)
+    params = {
+        "poids": {"f1": 0.3, "f2": 0.7, "f3": 0.15},
+        "profil": "standard",
+        "timeout": 10,
+        "k": None,
+        "k_par_type": None,
+        "k_par_bloc": {"Allemand": 2, "Espagnol": 2},
+        "marge": 1,
+    }
+    solution = resoudre_interface(inst, params)
+    ind = solution["ind"]
+    assert ind["k_par_bloc"]["Allemand"] == 2, ind["k_par_bloc"]
+    assert ind["k_par_bloc"]["Espagnol"] == 2, ind["k_par_bloc"]
+    langues = {e.id: e.lv2 for e in inst.etudiants}
+    for identifiant, groupes in solution["aff"].items():
+        assert groupes["LV2"].startswith("LV2_%s_" % langues[identifiant])
+
+    # Une langue absente de l'instance est refusée explicitement.
+    params["k_par_bloc"] = {"Autre": 1}
+    try:
+        resoudre_interface(inst, params)
+    except ValueError as exc:
+        assert "Autre" in str(exc), exc
+    else:
+        raise AssertionError("une langue absente doit lever ValueError")
+    print("8/8 k par langue via l'interface OK (2+2 groupes, langue absente refusée)")
 
 
 if __name__ == "__main__":
@@ -180,4 +215,5 @@ if __name__ == "__main__":
     test_explorateur()
     test_instances_precalculees()
     test_resolution_lots_et_export_groupe()
-    print("7/7 tests de l'interface passent")
+    test_k_par_langue_interface()
+    print("8/8 tests de l'interface passent")

@@ -13,6 +13,7 @@ from .lots import ResolutionLotsFrame
 from .parametres import ParametresFrame
 from .resultats import ResultatsFrame
 from .solution import resoudre_interface
+from .structure import StructureFrame
 
 
 class Application(tk.Tk):
@@ -31,12 +32,14 @@ class Application(tk.Tk):
         self.donnees = DonneesFrame(self.notebook, on_change=self._changement_donnees)
         self.parametres = ParametresFrame(self.notebook)
         self.resultats = ResultatsFrame(self.notebook, on_resoudre=self.resoudre)
+        self.structure = StructureFrame(self.notebook)
         self.lots = ResolutionLotsFrame(self.notebook, app=self)
         self.explorateur = ExplorateurFrame(self.notebook)
         self.notebook.add(self.donnees, text="Données")
         self.notebook.add(self.parametres, text="Paramètres")
         self.notebook.add(self.lots, text="Résolution lots")
         self.notebook.add(self.resultats, text="Résultats")
+        self.notebook.add(self.structure, text="Structure")
         self.notebook.add(self.explorateur, text="Instances pré-calculées")
         self.notebook.bind("<<NotebookTabChanged>>", self._onglet_change)
 
@@ -63,6 +66,12 @@ class Application(tk.Tk):
         if hasattr(self, "lots") and self.notebook.select() == str(self.lots):
             self.lots.actualiser()
             self.lots.actualiser_unitaire()
+
+    def afficher_solution(self, solution):
+        """Met à jour les onglets Résultats et Structure pour une solution."""
+        self.resultats.afficher(solution)
+        self.structure.afficher(solution)
+        self.notebook.select(self.resultats)
 
     def resoudre(self):
         if self._resolution_en_cours:
@@ -106,6 +115,7 @@ class Application(tk.Tk):
             messagebox.showerror("Résolution", contenu, parent=self)
             return
         self.resultats.afficher(contenu)
+        self.structure.afficher(contenu)
         self.notebook.select(self.resultats)
         self.etat.config(
             text="Terminé : %s — %s" % (contenu["instance"].nom, contenu["ind"].get("statut", "?"))

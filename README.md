@@ -30,13 +30,15 @@ L'interface de bureau utilise **le vrai solveur CP-SAT** du projet : contraireme
 python app.py
 ```
 
-Cinq onglets :
+Six onglets :
 
 1. **Données** — saisie manuelle d'étudiants, import CSV (`id, lv2, statut,
    choix_tardif`) ou génération aléatoire reproductible (graine `blake2b`,
    unitaire / lot / cas extrêmes).
 2. **Paramètres** — poids f1/f2/f3, profil de capacités, timeout, `k` imposé ou
-   libre, marge de groupes. Le greedy est toujours résolu en plus de CP-SAT.
+   libre, **k par catégorie** (LV2, LV1, TD, TP), **k par langue** pour le LV2
+   (Allemand, Espagnol, Autre) et marge de groupes. Le greedy est toujours
+   résolu en plus de CP-SAT.
 3. **Résolution lots** — choix explicite du mode :
    - *Unitaire* : un récapitulatif affiche la source, le nom, l'effectif, la
      graine et le profil de **l'unique instance** définie dans l'onglet Données,
@@ -50,10 +52,14 @@ Cinq onglets :
 4. **Résultats** — métriques du solveur, affectations par étudiant, groupes
    ouverts et comparaison greedy/CP-SAT. Les deux méthodes sont lancées et
    notées par **le même évaluateur** (`score éval.`, `k`, `f1`, `f3`, delta) ;
-   le score propre au solveur CP-SAT (poids 0,3/0,7/0,15) est affiché à part.
-   Export des trois CSV et d'un rapport JSON. La résolution tourne dans un
-   thread, l'interface reste responsive.
-5. **Instances pré-calculées** — exploration des 27 instances de `exports/`
+   le score propre au solveur CP-SAT est affiché à part. Export des trois CSV
+   et d'un rapport JSON. La résolution tourne dans un thread, l'interface reste
+   responsive.
+5. **Structure** — tableau croisé **groupe × langue** et schéma **TD → TP** :
+   chaque TD et chaque TP affiche la ventilation de ses étudiants par LV2. Un
+   étudiant a une LV2, un TD et un TP, mais un TD n'est pas « le TD d'une
+   langue » : cette vue rend le mélange explicite.
+6. **Instances pré-calculées** — exploration des 27 instances de `exports/`
    sans relancer le solveur.
 
 Tests des briques non graphiques :
@@ -93,7 +99,7 @@ python test_cpsat.py
 ```
 
 Modèle multi-type : C1 par type, C2, C3, C4 (TP → TD parent), C5a/C5b,
-C6/C7, objectif pondéré f1 + f2 + f3 (**0.3/0.7/0.15**, f2 prioritaire, f3
+C6/C7, objectif pondéré f1 + f2 + f3 (**0.25/0.60/0.15**, f2 prioritaire, f3
 modélisé par des paires de groupes partageant un étudiant). Un test dédié
 rejoue le solveur sur les quatre profils de capacités et deux variantes
 aléatoires. Résultat attendu :
@@ -191,18 +197,18 @@ et `afficher_metriques(ind)` les affiche en quatre blocs :
 | Bloc | Indicateurs |
 |---|---|
 | Résolution | `statut`, `temps_s`, `objectif`, `best_bound`, `gap`, `variables`, `contraintes` |
-| Qualité | `f1`, `f1_norm`, `f1_max`, `f2`, `f2_norm`, `f2_min`, `f2_max`, `f3`, `f3_max`, `f3_norm`, `k`, `k_par_type`, `score` |
+| Qualité | `f1`, `f1_norm`, `f1_max`, `f2`, `f2_norm`, `f2_min`, `f2_max`, `f3`, `f3_max`, `f3_norm`, `k`, `k_par_type`, `k_par_bloc`, `score` |
 | Remplissage | `effectif_min`, `effectif_max`, `effectif_moyen`, `ecart_type`, `taux_occupation`, `maxmin` |
 | Comparaison | `ecart_f2_min`, `marge_f2`, `greedy`, `delta_score_greedy`, `delta_k_greedy` |
 
 Le `gap` est calculé à partir de `ObjectiveValue()` et `BestObjectiveBound()`
 (les méthodes `Gap()`, `NumVariables()` et `NumConstraints()` ne sont pas
 disponibles dans la version d'ortools installée). Le `score` du solveur
-utilise les mêmes trois critères que son objectif (0.3/0.7/0.15) ; le score de
-l'évaluateur (`score_evaluateur` dans l'export) utilise 0.25/0.60/0.15. Les
-deux scores ne sont donc pas strictement identiques, mais ils incluent tous
-les deux f3 : on peut comparer un delta `delta_score_greedy` calculé par
-l'évaluateur entre CP-SAT et le greedy sur la même instance.
+utilise les mêmes trois critères que son objectif (0.25/0.60/0.15 par défaut,
+modifiables dans l'interface) ; le score de l'évaluateur (`score_evaluateur`
+dans l'export) utilise les mêmes poids par défaut. Les deux scores incluent
+tous les deux f3 : on peut donc comparer un delta `delta_score_greedy` calculé
+par l'évaluateur entre CP-SAT et le greedy sur la même instance.
 
 Avec `--timeout 30`, toutes les instances exportées sont `FEASIBLE` (aucune
 optimalité prouvée, gap maximal ~8,5 %). Un `delta_score_greedy` négatif peut
@@ -293,12 +299,72 @@ une décision du modèle, pas une donnée.
 - `TD = 40` et `TP = 16` sont des capacités maximales `C(g)` (contrainte C2),
   pas des effectifs cibles.
 
+## Nombre de groupes : k par catégorie et par langue
+
+Par défaut, `k` (le nombre de groupes ouverts par type) est choisi par le
+solveur. On peut aussi le fixer, à deux niveaux :
+
+- **par catégorie** — `k_par_type={"LV2": 4, "TD": 2, ...}` : total des
+  groupes ouverts pour le type, toutes langues confondues ;
+- **par bloc** — `k_par_bloc={"Allemand": 2, "Espagnol": 1, ...}` : pour le
+  LV2, un bloc par langue ; pour les autres types, le bloc est le type
+  (`LV1`, `TD`, `TP`).
+
+```python
+resoudre(
+    s, groupes, compat=compat,
+    k_par_bloc={"Allemand": 2, "Espagnol": 1, "TD": 2, "TP": 4},
+)
+```
+
+Un bloc ou une catégorie inconnus lèvent une `ValueError` : une contrainte
+demandée n'est jamais ignorée en silence. Le même réglage est exposé dans
+l'onglet **Paramètres** (cases « k par catégorie » et « k par langue »). La
+ventilation obtenue est visible dans l'onglet **Structure** et dans la colonne
+`k_par_bloc` des indicateurs.
+
+Les groupes LV2 sont **indépendants** des TD/TP : un étudiant a une LV2, un TD
+et un TP. Un TD n'est pas « le TD d'une langue » ; il mélange les langues, et
+le schéma de l'onglet Structure montre cette répartition.
+
+```mermaid
+flowchart LR
+    E["Étudiant<br/>LV2 = Allemand"]
+    E -->|"1 groupe LV2"| L["LV2_Allemand_2"]
+    E -->|"1 groupe LV1"| L1["LV1_3"]
+    E -->|"1 groupe TD"| T["TD2<br/>8 Allemand + 12 Espagnol"]
+    E -->|"1 groupe TP"| P["TP4<br/>5 Allemand + 7 Espagnol"]
+    T -.->|"TD parent (C4)"| P
+```
+
+## Pourquoi la normalisation ne casse pas l'optimalité
+
+La remarque « la normalisation prévient l'optimalité » ne s'applique pas ici :
+la normalisation utilisée est **exacte en entiers** et ses bornes sont des
+**constantes**.
+
+1. Chaque critère est ramené dans `[0, 1]` par min-max :
+   `f~ = (f - f_min) / (f_max - f_min)`.
+2. `f_min` et `f_max` sont calculés **avant** la résolution, à partir des
+   seules données (effectifs, capacités, nombre de groupes du pool). Ce sont
+   des constantes, pas des variables de décision.
+3. Pour éviter tout arrondi flottant, le solveur multiplie l'objectif par
+   `L = lcm(N_b)` (multiple commun des tailles de blocs) : chaque coefficient
+   `L / N_b` devient entier. L'objectif optimisé est donc une **mise à
+   l'échelle entière exacte** de la somme pondérée normalisée.
+4. Une transformation affine croissante (min-max à bornes fixes) conserve
+   l'argmin. CP-SAT peut donc prouver l'optimalité du score normalisé, et le
+   `gap` affiché est un **certificat** : `gap = 0` signifie « optimalité
+   prouvée ». Un `gap > 0` signale seulement que le timeout a coupé la preuve,
+   pas que la normalisation empêche d'optimiser.
+
 ## Structure du dépôt
 
 ```
-test_cpsat.py                  solveur CP-SAT multi-type + 9 tests
+test_cpsat.py                  solveur CP-SAT multi-type + 10 tests
 src/generateur_instances.py    générateur (étudiants seuls) + historique
 src/groupes.py                 profils de capacités, pool de groupes, TP/TD
+src/ihm/structure.py           onglet Structure (répartition LV2 → TD/TP)
 src/evaluation.py              évaluation post-hoc f1/f2/f3 et contraintes
 src/export_csv.py              résolution + export des trois CSV
 exports/instances.csv          métriques par instance

@@ -63,6 +63,9 @@ COLONNES_INSTANCES = (
     "contraintes",
     "k_total",
     "k_lv2",
+    "k_allemand",
+    "k_espagnol",
+    "k_autre",
     "k_lv1",
     "k_tp",
     "k_td",
@@ -172,6 +175,7 @@ def _ligne_instance(resume, solution):
     meta = resume["meta"]
     ind = solution["ind"] if solution else {}
     k = ind.get("k_par_type", {})
+    bloc = ind.get("k_par_bloc", {})
     r = solution["evaluation"] if solution else None
     score_eval = (
         round(r.score, 6)
@@ -198,6 +202,9 @@ def _ligne_instance(resume, solution):
         "contraintes": _v(ind, "contraintes"),
         "k_total": _v(ind, "k"),
         "k_lv2": k.get("LV2", 0),
+        "k_allemand": bloc.get("Allemand", 0),
+        "k_espagnol": bloc.get("Espagnol", 0),
+        "k_autre": bloc.get("Autre", 0),
         "k_lv1": k.get("LV1", 0),
         "k_tp": k.get("TP", 0),
         "k_td": k.get("TD", 0),

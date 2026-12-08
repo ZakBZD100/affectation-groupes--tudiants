@@ -285,7 +285,8 @@ def _coefficients(poids, f1_max_int, f2_min, f2_max, f3_max_int):
 # ---------------------------------------------------------------------------
 # Modèle
 # ---------------------------------------------------------------------------
-def bati(s, groupes, a, blocs, nb, k=None, avec_f3=True, k_par_type=None):
+def bati(s, groupes, a, blocs, nb, k=None, avec_f3=True, k_par_type=None,
+         k_par_bloc=None):
     m = cp_model.CpModel()
     N = len(s)
     par_nom = {g.nom: g for g in groupes}
@@ -341,6 +342,21 @@ def bati(s, groupes, a, blocs, nb, k=None, avec_f3=True, k_par_type=None):
                 sum(y[g.nom] for g in groupes if g.type == type_) == valeur
             )
 
+    # k par bloc : pour LV2 le bloc est la langue (Allemand, Espagnol, ...),
+    # pour les autres types le bloc est le type (LV1, TD, TP). Cela permet de
+    # fixer « 2 groupes d'allemand, 1 d'espagnol » sans contraindre le total.
+    if k_par_bloc:
+        cles = {bloc["cle"] for bloc in blocs}
+        inconnus = [cle for cle in k_par_bloc if cle not in cles]
+        if inconnus:
+            raise ValueError(f"blocs inconnus pour k_par_bloc: {inconnus}")
+        for bloc in blocs:
+            if bloc["cle"] in k_par_bloc:
+                m.Add(
+                    sum(y[nom] for nom in bloc["groupes"])
+                    == k_par_bloc[bloc["cle"]]
+                )
+
     # f3 : paires de groupes de types différents partageant un étudiant.
     # Clause SAT (¬x(e,g1) ∨ ¬x(e,g2) ∨ z) : z minimiseur prend exactement
     # la valeur de l'OR sur les étudiants admis dans les deux groupes.
@@ -385,7 +401,7 @@ def bati(s, groupes, a, blocs, nb, k=None, avec_f3=True, k_par_type=None):
 
 
 def resoudre(s, groupes, k=None, compat=None, poids=None, comparer=False,
-             timeout=None, k_par_type=None):
+             timeout=None, k_par_type=None, k_par_bloc=None):
     """Résout l'affectation multi-type et renvoie (statut, aff, eff, ind).
 
     s           : {étudiant: LV2}
@@ -397,6 +413,9 @@ def resoudre(s, groupes, k=None, compat=None, poids=None, comparer=False,
     timeout     : limite de temps en secondes (10 par défaut)
     k_par_type  : {"LV2": 4, "TD": 2, ...} nombre de groupes ouverts imposé
                   par catégorie ; None = le solveur choisit
+    k_par_bloc  : {"Allemand": 2, "Espagnol": 1, ...} nombre de groupes
+                  ouverts imposé par bloc. Les blocs LV2 sont les langues ;
+                  les autres blocs sont les types (LV1, TD, TP).
     """
     poids = dict(POIDS_DEFAUT, **(poids or {}))
     groupes = _normaliser_groupes(groupes)
@@ -430,7 +449,8 @@ def resoudre(s, groupes, k=None, compat=None, poids=None, comparer=False,
     A, B, C = _coefficients(poids, f1_max_int, f2_min, f2_max, f3_max_int)
 
     m, x, y, n, ec_par_bloc, z = bati(
-        s, groupes, a, blocs, nb, k, avec_f3=avec_f3, k_par_type=k_par_type
+        s, groupes, a, blocs, nb, k, avec_f3=avec_f3,
+        k_par_type=k_par_type, k_par_bloc=k_par_bloc
     )
 
     if A or B or C:
@@ -611,7 +631,7 @@ def test_equilibre():
     assert statut == cp_model.OPTIMAL and len(aff) == 12
     assert sorted(eff.values()) == [4, 4, 4], eff
     assert ind["f1"] == 0 and ind["f1_norm"] == 0.0 and ind["k"] == 3, ind
-    print("1/9 equilibre : OPTIMAL, effectifs 4/4/4, k=3, f1=0")
+    print("1/10 equilibre : OPTIMAL, effectifs 4/4/4, k=3, f1=0")
 
 
 def test_capacites():
@@ -620,7 +640,7 @@ def test_capacites():
     statut, aff, eff, ind = resoudre(s, groupes)
     assert len(aff) == 24 and all(eff[g] <= 8 for g in eff), eff
     assert ind["k"] == 3 and ind["f1"] == 0, ind
-    print("2/9 capacites : 24 etudiants, 3 TP de 8, rien ne depasse")
+    print("2/10 capacites : 24 etudiants, 3 TP de 8, rien ne depasse")
 
 
 def test_infeasible():
@@ -628,7 +648,7 @@ def test_infeasible():
     groupes = [Groupe(f"TP{i}", "TP", 3) for i in range(1, 4)]
     statut, _, _, _ = resoudre(s, groupes)
     assert statut == cp_model.INFEASIBLE, statut
-    print("3/9 infaisable : detecte (9 places pour 12 etudiants)")
+    print("3/10 infaisable : detecte (9 places pour 12 etudiants)")
 
 
 def test_choix_lv2():
@@ -641,7 +661,7 @@ def test_choix_lv2():
     assert statut == cp_model.OPTIMAL
     assert all(aff[e]["TP"] in compat[e] for e in s), aff
     assert eff["TP3"] == 6 and ind["k"] == 3, (eff, ind)
-    print("4/9 choix LV2 : respecte (C3), k=3")
+    print("4/10 choix LV2 : respecte (C3), k=3")
 
 
 def test_instance_multi_type():
@@ -676,7 +696,7 @@ def test_instance_multi_type():
     for g in groupes:
         assert eff[g.nom] <= g.capacite, (g.nom, eff[g.nom])
     print(
-        "5/9 instance multi-type : 75 etudiants, C1/C2/C4 OK, "
+        "5/10 instance multi-type : 75 etudiants, C1/C2/C4 OK, "
         "k=%s, score=%.3f" % (ind["k_par_type"], ind["score"])
     )
 
@@ -686,7 +706,7 @@ def test_k_impose():
     groupes = [Groupe(f"TP{i}", "TP", 5) for i in range(1, 4)]
     statut, _, _, _ = resoudre(s, groupes, k=2)
     assert statut == cp_model.INFEASIBLE, statut
-    print("6/9 k impose : k=2 pour 12 etudiants -> infaisable")
+    print("6/10 k impose : k=2 pour 12 etudiants -> infaisable")
 
 
 def test_k_par_type():
@@ -729,8 +749,54 @@ def test_k_par_type():
         raise AssertionError("k_par_type sur un type inconnu doit lever ValueError")
 
     print(
-        "7/9 k par type : k=(1,1,2) ouvert, k TP=1 infaisable, "
+        "7/10 k par type : k=(1,1,2) ouvert, k TP=1 infaisable, "
         "type inconnu refuse"
+    )
+
+
+def test_k_par_bloc():
+    """k imposé par bloc : un bloc LV2 par langue, donc « k par langue »."""
+    s = {
+        **{i: "Allemand" for i in range(8)},
+        **{i: "Espagnol" for i in range(8, 16)},
+    }
+    groupes = [
+        Groupe("LV2_Allemand_%d" % i, "LV2", 4) for i in (1, 2, 3)
+    ] + [
+        Groupe("LV2_Espagnol_%d" % i, "LV2", 4) for i in (1, 2, 3)
+    ]
+    compat = {
+        e: [g.nom for g in groupes if g.nom.startswith("LV2_%s_" % s[e])]
+        for e in s
+    }
+
+    # 8 étudiants par langue, capacité 4 : 2 groupes ouverts par langue.
+    statut, aff, eff, ind = resoudre(
+        s, groupes, compat=compat,
+        k_par_bloc={"Allemand": 2, "Espagnol": 2},
+    )
+    assert statut in (cp_model.OPTIMAL, cp_model.FEASIBLE), statut
+    assert ind["k_par_bloc"]["Allemand"] == 2, ind["k_par_bloc"]
+    assert ind["k_par_bloc"]["Espagnol"] == 2, ind["k_par_bloc"]
+    assert all(aff[e]["LV2"].startswith("LV2_%s_" % s[e]) for e in s), aff
+
+    # Un seul groupe d'allemand : 4 places pour 8 étudiants -> infaisable.
+    statut, _, _, _ = resoudre(
+        s, groupes, compat=compat, k_par_bloc={"Allemand": 1}
+    )
+    assert statut == cp_model.INFEASIBLE, statut
+
+    # Bloc absent de l'instance : erreur explicite, jamais ignorée.
+    try:
+        resoudre(s, groupes, compat=compat, k_par_bloc={"Autre": 1})
+    except ValueError as exc:
+        assert "Autre" in str(exc), exc
+    else:
+        raise AssertionError("k_par_bloc sur un bloc inconnu doit lever ValueError")
+
+    print(
+        "8/10 k par langue : Allemand=2, Espagnol=2, k=1 infaisable, "
+        "langue inconnue refusee"
     )
 
 
@@ -745,7 +811,7 @@ def test_indicateurs():
         _coefficients({"f1": 0.25, "f2": 0.60, "f3": 0.0}, 100, 10, 20, 150),
     )
     assert len(avec) == len(sans) == 3 and avec[2] > 0 and sans[2] == 0
-    print("8/9 indicateurs : 3/4/4, f1=4, f1_norm=0.25, max-min=1, f3 dans l'objectif")
+    print("9/10 indicateurs : 3/4/4, f1=4, f1_norm=0.25, max-min=1, f3 dans l'objectif")
 
 
 def test_profils_capacites():
@@ -786,7 +852,7 @@ def test_profils_capacites():
             assert aff[e]["TD"] == par_nom[aff[e]["TP"]].parent, (nom, aff[e])
         assert 0.0 <= ind["score"] <= 1.0, (nom, ind["score"])
         print(
-            "9/9 %-14s %s score=%.3f"
+            "10/10 %-14s %s score=%.3f"
             % (nom, ind["k_par_type"], ind["score"])
         )
 
@@ -800,8 +866,9 @@ if __name__ == "__main__":
         test_instance_multi_type,
         test_k_impose,
         test_k_par_type,
+        test_k_par_bloc,
         test_indicateurs,
         test_profils_capacites,
     ):
         t()
-    print("9/9 tests passent")
+    print("10/10 tests passent")
