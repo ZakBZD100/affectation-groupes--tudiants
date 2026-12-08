@@ -799,6 +799,7 @@ if __name__ == "__main__":
         test_choix_lv2,
         test_instance_multi_type,
         test_k_impose,
+        test_k_par_type,
         test_indicateurs,
         test_profils_capacites,
     ):
