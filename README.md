@@ -105,7 +105,7 @@ rejoue le solveur sur les quatre profils de capacités et deux variantes
 aléatoires. Résultat attendu :
 
 ```
-9/9 tests passent
+10/10 tests passent
 ```
 
 ```bash
