@@ -42,6 +42,89 @@ TOL = 1e-9
 
 
 # ---------------------------------------------------------------------------
+# L'instance reelle complete
+# ---------------------------------------------------------------------------
+TYPES_REELS = ("LV2", "LV1", "TD", "TP")
+
+
+def instance_reelle_complete():
+    """Instance reelle de septembre, tous types confondus.
+
+    Retourne (s, groupes, aff) au format du juge, avec `aff` multi-type
+    {etudiant: {type: groupe}} : c'est l'affectation de l'admin, en
+    entier.
+
+    Pourquoi la completer : sur les seuls TP, $f_2$ (4 groupes tous
+    necessaires) et $f_3$ (aucun conflit possible) sont constants, donc
+    l'inversion n'a qu'un seul critere pour apprendre. En ajoutant LV2,
+    LV1 et TD, $f_3$ (paires de groupes de types differents partageant un
+    etudiant) devient vivant.
+
+    Capacite : le maximum des effectifs du type, comme dans
+    `experiences.instance_reelle` pour les TP. `Effectif` etant le
+    comptage exact, tous les groupes sont pleins : sans marge, les
+    effectifs seraient figes et $f_1$ aussi.
+    """
+    import sqlite3
+
+    from groupes import Groupe
+
+    chemin = os.path.join(
+        RACINE, "donnees", "CPB1 S1 2026-2027 - septembre - Projet 3A.grist"
+    )
+    con = sqlite3.connect("file:%s?mode=ro" % chemin, uri=True)
+    lignes_grp = con.execute(
+        "SELECT id, Nom, Type, Effectif, GroupeParent FROM Groupes"
+    ).fetchall()
+    lignes_etu = con.execute(
+        "SELECT id, TypeLV2, GroupeLV2, GroupeLV1, GroupeTP, GroupeTD "
+        "FROM Etudiants"
+    ).fetchall()
+    con.close()
+
+    par_id = {r[0]: r for r in lignes_grp}
+    utiles = [r for r in lignes_grp if r[2] in TYPES_REELS]
+    capacite_type = {}
+    for _, _, type_, eff, _ in utiles:
+        if eff and eff > capacite_type.get(type_, 0):
+            capacite_type[type_] = eff
+
+    par_type = {}
+    for gid, nom, type_, _, parent in utiles:
+        pere = None
+        if type_ == "TP" and parent in par_id and par_id[parent][2] == "TD":
+            pere = par_id[parent][1]
+        par_type[nom] = Groupe(nom, type_, capacite_type[type_], pere)
+
+    s, aff = {}, {}
+    for eid, lv2, g_l2, g_l1, g_tp, g_td in lignes_etu:
+        refs = {"LV2": g_l2, "LV1": g_l1, "TP": g_tp, "TD": g_td}
+        noms = {}
+        for type_, ref in refs.items():
+            ligne = par_id.get(ref)
+            if ligne is None or ligne[2] != type_:
+                break
+            noms[type_] = ligne[1]
+        else:
+            if len(noms) == len(TYPES_REELS) and lv2:
+                s[eid] = lv2
+                aff[eid] = noms
+
+    groupes = tuple(par_type[n] for n in sorted(par_type))
+    return s, groupes, aff
+
+
+def effectifs_de(aff):
+    """Comptage {groupe: effectif} d'une affectation multi-type."""
+    comptes = {}
+    for v in aff.values():
+        valeurs = v.values() if isinstance(v, dict) else (v,)
+        for g in valeurs:
+            comptes[g] = comptes.get(g, 0) + 1
+    return comptes
+
+
+# ---------------------------------------------------------------------------
 # Vecteurs f~(a)
 # ---------------------------------------------------------------------------
 def vecteur(s, groupes, aff, compat=None):
@@ -199,6 +282,11 @@ def apprendre_poids(vecteurs, w0=None, epsilon=EPSILON, actifs=CRITERES):
     C'est lineaire en w. La marge eps n'est exigee que sur les concurrents
     reellement differentes de a* : un ex-aequo exact (meme vecteur f~) ne
     peut pas etre separe, on lui demande seulement une inegalite large.
+
+    Repli : si aucune pondération ne sépare strictement a* (un concurrent
+    est moins bon que eps, mais il n'est pas un ex-aequo), on retente avec
+    marge nulle, c'est-à-dire l'optimalité large : a* n'est pas battue.
+    Sans ce repli, le programme rendrait None alors qu'une solution existe.
     """
     import numpy as np
     from scipy.optimize import minimize
@@ -214,6 +302,8 @@ def apprendre_poids(vecteurs, w0=None, epsilon=EPSILON, actifs=CRITERES):
         raise ValueError(
             "il faut au moins f~(a*) et un concurrent, sur 3 criteres"
         )
+    if not np.all(np.isfinite(v)):
+        raise ValueError("vecteur non fini : candidat infaisable ?")
     cible, autres = v[0][:, None].T, v[1:]      # (1,3) et (m,3)
     w0v = np.array([w0[c] for c in CRITERES], dtype=float)
     w0v = w0v / w0v.sum()
@@ -250,6 +340,10 @@ def apprendre_poids(vecteurs, w0=None, epsilon=EPSILON, actifs=CRITERES):
     )
     if not (res.success and np.all(res.x >= -1e-9)
             and abs(res.x.sum() - 1.0) < 1e-6):
+        if epsilon:
+            # repli : marge nulle, optimalite large (voir docstring)
+            return apprendre_poids(vecteurs, w0=w0, epsilon=0.0,
+                                   actifs=actifs)
         return None
     w = np.clip(res.x, 0.0, 1.0)
     return tuple(float(x) for x in w / w.sum())
@@ -470,11 +564,9 @@ def validation(nb=3, seed=11, timeout=12.0, w_true=None, w0=None):
 
 
 def _principal():
-    from experiences import instance_reelle
-
-    s, groupes, aff_ref = instance_reelle()
-    print("Instance reelle : n=%d etudiants, %d groupes TP"
-          % (len(s), len(groupes)))
+    s, groupes, aff_ref = instance_reelle_complete()
+    print("Instance reelle complete : n=%d etudiants, %d groupes, types %s"
+          % (len(s), len(groupes), sorted({g.type for g in groupes})))
     r = inverser(s, groupes, aff_ref, avec_cpsat=True, nb_perturb=40)
     print("criteres actifs      : %s" % (r["criteres_actifs"],))
     print("candidats            : %d (apres %d tour(s) de separation)"
@@ -483,7 +575,9 @@ def _principal():
     print("score de a*          = %.4f" % r["score_etoile"])
     print("w0                   = %s" % (tuple(round(x, 4) for x in r["w0"]),))
     if r["w_etoile"] is None:
-        print("w*                   : programme infaisable")
+        print("w*                   : aucun poids ne rend a* optimale")
+        print("lecture              : l'admin n'est l'optimum "
+              "d'aucune ponderation")
         return 1
     print("w*                   = %s" % (tuple(round(x, 4) for x in r["w_etoile"]),))
     print("ex-aequo             : %d" % (r["nb_ex_aequo"] or 0))
