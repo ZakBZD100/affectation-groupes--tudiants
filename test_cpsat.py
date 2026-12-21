@@ -462,9 +462,31 @@ def resoudre(s, groupes, k=None, compat=None, poids=None, comparer=False,
         )
         m.Minimize(A * f1_int + B * sum(y.values()) + C * sum(z.values()))
 
+    # Point de départ : la solution greedy donne une borne faisable rapide,
+    # ce qui aide CP-SAT à prouver l'optimalité (ou à trouver mieux).
+    try:
+        from heuristique import greedy as _greedy_hint
+        aff_h, _ = _greedy_hint(s, groupes, compat=compat)
+        if aff_h:
+            ouverts_h = set()
+            for e, ae in aff_h.items():
+                for type_, nom_g in ae.items():
+                    if (e, nom_g) in x:
+                        m.AddHint(x[e, nom_g], 1)
+                    ouverts_h.add(nom_g)
+            for e in s:
+                for nom_g in noms:
+                    if (e, nom_g) in x and aff_h.get(e, {}).get(par_nom[nom_g].type) != nom_g:
+                        m.AddHint(x[e, nom_g], 0)
+            for nom_g in noms:
+                m.AddHint(y[nom_g], 1 if nom_g in ouverts_h else 0)
+    except Exception:
+        pass
+
     solver = cp_model.CpSolver()
     solver.parameters.max_time_in_seconds = 10 if timeout is None else timeout
     solver.parameters.random_seed = 7
+    solver.parameters.num_search_workers = 8
     t_solve = time.perf_counter()
     statut = solver.Solve(m)
     temps_s = time.perf_counter() - t_solve

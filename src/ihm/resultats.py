@@ -255,10 +255,14 @@ class ResultatsFrame(ttk.LabelFrame):
             % ind.get("score", 0)
         )
         if "gap" in ind:
-            lignes.append(
-                "Gap : certificat d'optimalité (0 = optimalité prouvée ; "
-                "> 0 = preuve interrompue par le timeout)."
-            )
+            if ind.get("statut") == "OPTIMAL":
+                lignes.append("Optimalité prouvée (gap=0).")
+            else:
+                lignes.append(
+                    "Gap : %.6f (0 = optimalité prouvée ; > 0 = preuve "
+                    "interrompue par le timeout, solution peut être améliorée)."
+                    % ind.get("gap", 0)
+                )
         if ind.get("delta_score_greedy") is not None:
             lignes.append(
                 "Delta évaluateur (CP-SAT - Greedy) : %+.6f"

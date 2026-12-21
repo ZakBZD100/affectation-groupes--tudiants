@@ -13,11 +13,14 @@ from test_cpsat import resoudre
 
 def resoudre_interface(instance, params):
     """Résout une `Instance` et retourne le contexte complet pour l'UI/export."""
-    capacites = (
-        PROFILS_CAPACITES[params["profil"]]
-        if isinstance(params["profil"], str)
-        else dict(params["profil"])
-    )
+    if params.get("capacites"):
+        capacites = dict(params["capacites"])
+    else:
+        capacites = (
+            PROFILS_CAPACITES[params["profil"]]
+            if isinstance(params["profil"], str)
+            else dict(params["profil"])
+        )
     groupes = construire_groupes(instance, capacites, marge=params["marge"])
     actifs = [e for e in instance.etudiants if e.statut == "normal"]
     s = {e.id: e.lv2 for e in actifs}

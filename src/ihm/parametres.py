@@ -21,6 +21,11 @@ class ParametresFrame(ttk.LabelFrame):
         self.k_impose = tk.BooleanVar(value=False)
         self.k_valeur = tk.IntVar(value=0)
         self.marge = tk.IntVar(value=1)
+        # Capacités libres : utilisées quand le profil vaut « personnalisé ».
+        self.capacites = {
+            t: tk.IntVar(value=PROFILS_CAPACITES["standard"][t])
+            for t in ("LV2", "LV1", "TP", "TD")
+        }
         # k par catégorie : chaque type peut être fixé indépendamment.
         self.k_types = {
             t: (tk.BooleanVar(value=False), tk.IntVar(value=0))
@@ -55,16 +60,35 @@ class ParametresFrame(ttk.LabelFrame):
         ttk.Combobox(
             courant,
             textvariable=self.profil,
-            values=tuple(PROFILS_CAPACITES),
+            values=tuple(PROFILS_CAPACITES) + ("personnalisé",),
             state="readonly",
             width=14,
         ).pack(side="left", padx=(4, 16))
+        self.profil_combo = courant.winfo_children()[-1]
+        self.profil_combo.bind("<<ComboboxSelected>>", self._sur_profil)
         ttk.Label(courant, text="Timeout (s) :").pack(side="left")
         ttk.Spinbox(
             courant, from_=1, to=600, increment=5, textvariable=self.timeout, width=6
         ).pack(side="left", padx=(4, 16))
         ttk.Label(courant, text="Marge de groupes :").pack(side="left")
         ttk.Spinbox(courant, from_=0, to=5, textvariable=self.marge, width=4).pack(side="left", padx=4)
+
+        caps = ttk.Frame(self)
+        caps.pack(fill="x", pady=(6, 0))
+        ttk.Label(caps, text="Capacités max (places/groupe) :").pack(side="left")
+        self.cap_spin = {}
+        for type_ in ("LV2", "LV1", "TP", "TD"):
+            ttk.Label(caps, text=type_).pack(side="left", padx=(10, 2))
+            spin = ttk.Spinbox(
+                caps, from_=1, to=200, textvariable=self.capacites[type_], width=5
+            )
+            spin.pack(side="left")
+            self.cap_spin[type_] = spin
+        ttk.Label(
+            caps,
+            text="(profil « personnalisé » = utilise ces valeurs)",
+            foreground="#555555",
+        ).pack(side="left", padx=(10, 0))
 
         cat = ttk.Frame(self)
         cat.pack(fill="x", pady=(8, 0))
@@ -97,6 +121,12 @@ class ParametresFrame(ttk.LabelFrame):
         ).pack(side="left", padx=(8, 0))
         ttk.Button(bas, text="Réinitialiser", command=self.reinitialiser).pack(side="right")
 
+    def _sur_profil(self, _event=None):
+        profil = self.profil.get()
+        if profil in PROFILS_CAPACITES:
+            for type_, valeur in PROFILS_CAPACITES[profil].items():
+                self.capacites[type_].set(valeur)
+
     def reinitialiser(self):
         self.f1.set(POIDS_DEFAUT["f1"])
         self.f2.set(POIDS_DEFAUT["f2"])
@@ -106,6 +136,8 @@ class ParametresFrame(ttk.LabelFrame):
         self.k_impose.set(False)
         self.k_valeur.set(0)
         self.marge.set(1)
+        for type_, valeur in PROFILS_CAPACITES["standard"].items():
+            self.capacites[type_].set(valeur)
         for actif, valeur in self.k_types.values():
             actif.set(False)
             valeur.set(0)
@@ -144,9 +176,19 @@ class ParametresFrame(ttk.LabelFrame):
                 raise ValueError(
                     "k par langue (%s) doit être >= 0" % langue
                 )
+        capacites = {type_: var.get() for type_, var in self.capacites.items()}
+        for type_, valeur in capacites.items():
+            if valeur <= 0:
+                raise ValueError("la capacité %s doit être > 0" % type_)
+        profil = self.profil.get()
+        if profil != "personnalisé":
+            # On garde le profil nommé comme source de vérité, mais on reflète
+            # ses capacités dans les champs pour que l'utilisateur voie bien.
+            capacites = dict(PROFILS_CAPACITES[profil])
         return {
             "poids": poids,
-            "profil": self.profil.get(),
+            "profil": profil,
+            "capacites": capacites,
             "timeout": timeout,
             "k": self.k_valeur.get() if self.k_impose.get() else None,
             "k_par_type": k_par_type or None,
