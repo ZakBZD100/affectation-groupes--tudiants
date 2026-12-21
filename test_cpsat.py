@@ -397,6 +397,20 @@ def bati(s, groupes, a, blocs, nb, k=None, avec_f3=True, k_par_type=None,
             ecs.append(v)
         ec_par_bloc.append(ecs)
 
+    # Symétrie : groupes identiques (même type, capacité, parent, même bloc)
+    # sont interchangeables. On impose un ordre pour réduire l'espace de recherche
+    # et aider CP-SAT à prouver l'optimalité.
+    classes = {}
+    for idx, bloc in enumerate(blocs):
+        for nom in bloc["groupes"]:
+            g = par_nom[nom]
+            cle = (g.type, g.capacite, g.parent, bloc["cle"])
+            classes.setdefault(cle, []).append(nom)
+    for noms_classe in classes.values():
+        for g1, g2 in zip(noms_classe, noms_classe[1:]):
+            m.Add(y[g1] >= y[g2])
+            m.Add(n[g1] >= n[g2])
+
     return m, x, y, n, ec_par_bloc, z
 
 

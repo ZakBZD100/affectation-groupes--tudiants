@@ -17,10 +17,10 @@ class ParametresFrame(ttk.LabelFrame):
         self.f2 = tk.DoubleVar(value=POIDS_DEFAUT["f2"])
         self.f3 = tk.DoubleVar(value=POIDS_DEFAUT["f3"])
         self.profil = tk.StringVar(value="standard")
-        self.timeout = tk.DoubleVar(value=30.0)
+        self.timeout = tk.DoubleVar(value=120.0)
         self.k_impose = tk.BooleanVar(value=False)
         self.k_valeur = tk.IntVar(value=0)
-        self.marge = tk.IntVar(value=1)
+        self.marge = tk.IntVar(value=0)
         # Capacités libres : utilisées quand le profil vaut « personnalisé ».
         self.capacites = {
             t: tk.IntVar(value=PROFILS_CAPACITES["standard"][t])
@@ -132,10 +132,10 @@ class ParametresFrame(ttk.LabelFrame):
         self.f2.set(POIDS_DEFAUT["f2"])
         self.f3.set(POIDS_DEFAUT["f3"])
         self.profil.set("standard")
-        self.timeout.set(30.0)
+        self.timeout.set(120.0)
         self.k_impose.set(False)
         self.k_valeur.set(0)
-        self.marge.set(1)
+        self.marge.set(0)
         for type_, valeur in PROFILS_CAPACITES["standard"].items():
             self.capacites[type_].set(valeur)
         for actif, valeur in self.k_types.values():
