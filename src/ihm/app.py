@@ -116,7 +116,7 @@ class Application(tk.Tk):
             "Résolution en cours… %.1f s écoulées (le solveur peut utiliser tout le timeout)."
             % ecoule
         )
-        self.etat.config("Résolution en cours… %.1f s" % ecoule)
+        self.etat.config(text="Résolution en cours… %.1f s" % ecoule)
         self.after(200, self._maj_temps)
 
     def _verifier_file(self):

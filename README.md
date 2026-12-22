@@ -203,12 +203,17 @@ et `afficher_metriques(ind)` les affiche en quatre blocs :
 
 Le `gap` est calculé à partir de `ObjectiveValue()` et `BestObjectiveBound()`
 (les méthodes `Gap()`, `NumVariables()` et `NumConstraints()` ne sont pas
-disponibles dans la version d'ortools installée). Le `score` du solveur
-utilise les mêmes trois critères que son objectif (0.25/0.60/0.15 par défaut,
-modifiables dans l'interface) ; le score de l'évaluateur (`score_evaluateur`
-dans l'export) utilise les mêmes poids par défaut. Les deux scores incluent
-tous les deux f3 : on peut donc comparer un delta `delta_score_greedy` calculé
-par l'évaluateur entre CP-SAT et le greedy sur la même instance.
+disponibles dans la version d'ortools installée). L'objectif entier est
+`A·f1_int + B·(sum(y) − f2_min) + C·sum(z)` : la constante `B·f2_min` est
+retirée (sans changer l'argmin) pour que `objectif`, `best_bound` et `gap`
+mesurent l'écart sur la part **réellement optimisable** du score, et non sur
+une somme dominée à ~99 % par le nombre minimal de groupes. Le `score` du
+solveur utilise les mêmes trois critères que son objectif (0.25/0.60/0.15 par
+défaut, modifiables dans l'interface) ; le score de l'évaluateur
+(`score_evaluateur` dans l'export) et la comparaison greedy utilisent **les
+mêmes poids choisis dans l'interface**. Les deux scores incluent tous les deux
+f3 : on peut donc comparer un delta `delta_score_greedy` calculé par
+l'évaluateur entre CP-SAT et le greedy sur la même instance.
 
 Avec `--timeout 30`, toutes les instances exportées sont `FEASIBLE` (aucune
 optimalité prouvée, gap maximal ~8,5 %). Un `delta_score_greedy` négatif peut
@@ -356,7 +361,20 @@ la normalisation utilisée est **exacte en entiers** et ses bornes sont des
    l'argmin. CP-SAT peut donc prouver l'optimalité du score normalisé, et le
    `gap` affiché est un **certificat** : `gap = 0` signifie « optimalité
    prouvée ». Un `gap > 0` signale seulement que le timeout a coupé la preuve,
-   pas que la normalisation empêche d'optimiser.
+   pas que la normalisation empêche d'optimiser. Le retrait de la constante
+   `B·f2_min` est lui aussi une translation affine croissante : il ne modifie
+   ni l'argmin ni le certificat, et rend le gap proportionnel à la part
+   variable de l'objectif.
+
+**Lecture de `f2_norm` :** `f2_min` est une borne **théorique** calculée par
+capacité seule (`sum ceil(N_b / C_max_b)`) ; elle peut être infaisable une fois
+les contraintes C3/C4 et les blocages de langue pris en compte. Par exemple sur
+`inst_n80_seed7` (75 actifs, profil standard, marge 0), `f2_min = 16` mais
+`k = 16` est infaisable : le minimum réel est `k = 17 = f2_max`, d'où
+`f2_norm = 1.0`. Ce n'est pas un mauvais choix de `k` : avec le poids 0,60 sur
+f2, le score plafonne alors mécaniquement. Le solveur optimise bien
+l'objectif normalisé ; `f2_norm` doit simplement se lire comme « position par
+rapport à la borne capacitaire », pas comme « pourcentage de groupes gaspillés ».
 
 ## Structure du dépôt
 

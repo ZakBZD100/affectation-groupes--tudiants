@@ -114,6 +114,19 @@ class ResultatsFrame(ttk.LabelFrame):
             font=("TkDefaultFont", 10, "bold"),
         )
         self.banniere.pack(fill="x", pady=(0, 8))
+        ttk.Label(
+            self,
+            text=(
+                "f2 normé = (k − f2_min) / (f2_max − f2_min), où f2_min est une "
+                "borne théorique par capacité (parfois infaisable) : f2_norm = 1.0 "
+                "peut donc signifier que le k minimal faisable est atteint. "
+                "Objectif/borne/gap sont calculés sur l'objectif réduit "
+                "(constante du nombre minimal de groupes retirée)."
+            ),
+            foreground="#555555",
+            wraplength=900,
+            justify="left",
+        ).pack(fill="x", pady=(0, 6))
 
         grille = ttk.LabelFrame(self, text="Métriques", padding=6)
         grille.pack(fill="x")
