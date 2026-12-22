@@ -1,7 +1,8 @@
 """Expériences S5 : greedy vs CP-SAT sur les 27 instances figées.
 
-Pour chaque instance : pool multi-type (profil standard), affectation greedy
-et CP-SAT, puis notation par l'évaluateur. Sortie :
+Pour chaque instance : pool multi-type (profil standard, marge 0), affectation
+greedy et CP-SAT (timeout ≤ 120 s, sans imposer k), puis notation par
+l'évaluateur. Sortie :
   - un tableau à l'écran ;
   - exports/resultats.csv (une ligne par instance, lisible Excel) ;
   - docs/instances_tables.tex (les tableaux du PDF).
@@ -27,6 +28,8 @@ from heuristique import greedy  # noqa: E402
 from test_cpsat import resoudre  # noqa: E402
 
 CAP = PROFILS_CAPACITES["standard"]
+MARGE = 0            # aligné sur le défaut de l'interface et de exports/instances.csv
+TIMEOUT = 120.0      # limite fixée par l'utilisateur (≤ 120 s, sans imposer k)
 DOCS = os.path.join(RACINE, "docs")
 EXPORTS = os.path.join(RACINE, "exports")
 
@@ -42,7 +45,7 @@ def preparer(inst):
     """Instance -> (s, groupes, compat) sur les étudiants affectables."""
     actifs = [e for e in inst.etudiants if e.statut == "normal"]
     s = {e.id: e.lv2 for e in actifs}
-    groupes = construire_groupes(inst, CAP)
+    groupes = construire_groupes(inst, CAP, marge=MARGE)
     compat = {
         e.id: [
             g.nom
@@ -64,7 +67,7 @@ def ligne_resultats(inst):
     r_g = evaluer(s, groupes, aff_g, compat=compat)
 
     t0 = time.perf_counter()
-    _, aff_c, _, ind_c = resoudre(s, groupes, compat=compat)
+    _, aff_c, _, ind_c = resoudre(s, groupes, compat=compat, timeout=TIMEOUT)
     tc = time.perf_counter() - t0
     r_c = evaluer(s, groupes, aff_c, compat=compat)
 
@@ -109,6 +112,7 @@ def sensibilite_poids(lot, nb=5):
                 groupes,
                 compat=compat,
                 poids={"f1": 1.0 - w2, "f2": w2, "f3": 0.0},
+                timeout=TIMEOUT,
             )
             if ind:
                 f1s.append(ind["f1_norm"])
@@ -162,7 +166,7 @@ def lignes_reelles():
         if appel == "greedy":
             aff, _ = greedy(s, groupes)
         elif appel == "cpsat":
-            _, aff, _, _ = resoudre(s, groupes)
+            _, aff, _, _ = resoudre(s, groupes, timeout=TIMEOUT)
         dt = time.perf_counter() - t0
         r = evaluer(s, groupes, aff)
         resultats.append(
@@ -310,7 +314,7 @@ def ecrire_latex(instances, resultats, poids, reelles, chemin):
         )
 
 
-def etude_profils_marges(nb_instances=27):
+def etude_profils_marges(nb_instances=27, timeout=TIMEOUT):
     """Sweep profil x marge : robustesse du solveur et du greedy."""
     instances = toutes_les_instances()[:nb_instances]
     lignes = []
@@ -338,7 +342,9 @@ def etude_profils_marges(nb_instances=27):
                 tg = time.perf_counter() - t0
                 r_g = evaluer(s, groupes, aff_g, compat=compat)
                 t0 = time.perf_counter()
-                _, aff_c, _, ind_c = resoudre(s, groupes, compat=compat)
+                _, aff_c, _, ind_c = resoudre(
+                    s, groupes, compat=compat, timeout=timeout
+                )
                 tc = time.perf_counter() - t0
                 r_c = evaluer(s, groupes, aff_c, compat=compat)
                 if r_g.faisable and r_c.faisable:

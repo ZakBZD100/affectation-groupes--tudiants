@@ -84,9 +84,50 @@ def greedy(s, groupes, compat=None):
                     and n in ouv
                     and eff[n] < par_nom[n].capacite
                 ]
+                if type_ == "TP":
+                    # C4 : un TP n'est utilisable que si son TD parent est
+                    # ouvert, admissible pour l'étudiant et pas encore plein.
+                    # Sans ce filtre, le greedy sature le TD parent avant la
+                    # phase TD et se déclare à tort « non faisable ».
+                    def _parent_ok(nom):
+                        parent = par_nom[nom].parent
+                        return (
+                            parent in ouv
+                            and parent in a[e]
+                            and eff[parent] < par_nom[parent].capacite
+                        )
+
+                    def _cle_tp(nom):
+                        parent = par_nom[nom].parent
+                        return (eff[parent] / par_nom[parent].capacite, eff[nom])
+
+                    utilisables = [n for n in candidats if _parent_ok(n)]
+                    if not utilisables:
+                        # Le pool TP peut ouvrir un TP supplémentaire dont le
+                        # TD parent a encore de la place (phase 1 n'ouvrait
+                        # que les plus gros TP, sans tenir compte du parent).
+                        nouveaux = [
+                            n
+                            for n in a[e]
+                            if par_nom[n].type == "TP"
+                            and n not in ouv
+                            and eff[n] < par_nom[n].capacite
+                            and _parent_ok(n)
+                        ]
+                        if not nouveaux:
+                            return {}, {}
+                        choix = min(nouveaux, key=_cle_tp)
+                        ouv.add(choix)
+                        utilisables = [choix]
+                    candidats = utilisables
                 if not candidats:
                     return {}, {}
-                best = min(candidats, key=lambda n: eff[n])
+                if type_ == "TP":
+                    # Préférer le TD parent le moins rempli, puis le TP le
+                    # moins chargé : répartit la pression sur les TD.
+                    best = min(candidats, key=_cle_tp)
+                else:
+                    best = min(candidats, key=lambda n: eff[n])
             affectation[type_] = best
             eff[best] += 1
         aff[e] = affectation if len(types) > 1 else affectation[types[0]]

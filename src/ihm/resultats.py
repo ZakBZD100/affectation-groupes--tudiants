@@ -21,6 +21,8 @@ METRIQUES = (
     ("statut", "Statut"),
     ("temps_s", "Temps (s)"),
     ("gap", "Gap"),
+    ("objectif", "Objectif"),
+    ("best_bound", "Borne"),
     ("k", "Groupes ouverts"),
     ("f1", "f1"),
     ("f1_norm", "f1 normé"),
@@ -98,6 +100,34 @@ class ResultatsFrame(ttk.LabelFrame):
         self.etat = ttk.Label(barre, text="Prêt.")
         self.etat.pack(side="left", padx=(12, 0))
 
+        self.banniere = tk.Label(
+            self,
+            text="Aucune résolution lancée.",
+            anchor="w",
+            justify="left",
+            padx=10,
+            pady=8,
+            relief="solid",
+            borderwidth=1,
+            bg="#f2f2f2",
+            fg="#333333",
+            font=("TkDefaultFont", 10, "bold"),
+        )
+        self.banniere.pack(fill="x", pady=(0, 8))
+        ttk.Label(
+            self,
+            text=(
+                "f2 normé = (k − f2_min) / (f2_max − f2_min), où f2_min est une "
+                "borne théorique par capacité (parfois infaisable) : f2_norm = 1.0 "
+                "peut donc signifier que le k minimal faisable est atteint. "
+                "Objectif/borne/gap sont calculés sur l'objectif réduit "
+                "(constante du nombre minimal de groupes retirée)."
+            ),
+            foreground="#555555",
+            wraplength=900,
+            justify="left",
+        ).pack(fill="x", pady=(0, 6))
+
         grille = ttk.LabelFrame(self, text="Métriques", padding=6)
         grille.pack(fill="x")
         for index, (cle, titre) in enumerate(METRIQUES):
@@ -165,6 +195,11 @@ class ResultatsFrame(ttk.LabelFrame):
         self.texte_comparaison.config(state="normal")
         self.texte_comparaison.delete("1.0", "end")
         self.texte_comparaison.config(state="disabled")
+        self.banniere.config(
+            text="Aucune résolution lancée.",
+            bg="#f2f2f2",
+            fg="#333333",
+        )
 
     def afficher(self, solution):
         self.solution = solution
@@ -182,6 +217,7 @@ class ResultatsFrame(ttk.LabelFrame):
             if isinstance(valeur, float):
                 valeur = round(valeur, 6)
             self.labels[cle].config(text=str(valeur))
+        self._maj_banniere(ind)
 
         self.arbre_etudiants.delete(*self.arbre_etudiants.get_children())
         for e in solution["instance"].etudiants:
@@ -255,10 +291,14 @@ class ResultatsFrame(ttk.LabelFrame):
             % ind.get("score", 0)
         )
         if "gap" in ind:
-            lignes.append(
-                "Gap : certificat d'optimalité (0 = optimalité prouvée ; "
-                "> 0 = preuve interrompue par le timeout)."
-            )
+            if ind.get("statut") == "OPTIMAL":
+                lignes.append("Optimalité prouvée (gap=0).")
+            else:
+                lignes.append(
+                    "Gap : %.6f (0 = optimalité prouvée ; > 0 = preuve "
+                    "interrompue par le timeout, solution peut être améliorée)."
+                    % ind.get("gap", 0)
+                )
         if ind.get("delta_score_greedy") is not None:
             lignes.append(
                 "Delta évaluateur (CP-SAT - Greedy) : %+.6f"
@@ -276,6 +316,29 @@ class ResultatsFrame(ttk.LabelFrame):
         self.texte_comparaison.insert("1.0", "\n".join(lignes))
         self.texte_comparaison.config(state="disabled")
         self.set_occupation("Résolution terminée : %s" % ind.get("statut", "?"))
+
+    def _maj_banniere(self, ind):
+        statut = str(ind.get("statut", "?"))
+        gap = ind.get("gap")
+        objectif = ind.get("objectif")
+        borne = ind.get("best_bound")
+        if statut == "OPTIMAL":
+            texte = "OPTIMAL — optimalité prouvée (gap = 0)."
+            bg, fg = "#d7f2d7", "#145214"
+        elif statut in ("FEASIBLE",):
+            pct = ("%.4f %%" % (100 * gap)) if isinstance(gap, (int, float)) else "?"
+            qualite = "solution quasi optimale" if isinstance(gap, (int, float)) and gap <= 0.01 else "solution faisable (preuve incomplète)"
+            texte = "FEASIBLE — %s. Gap = %s (objectif %s / borne %s)." % (
+                qualite, pct, objectif, borne
+            )
+            bg, fg = ("#fff1cc", "#6a4b00") if not (isinstance(gap, (int, float)) and gap <= 0.01) else ("#e8f4d8", "#35520f")
+        elif statut in ("ERREUR", "INFEASIBLE", "MODEL_INVALID"):
+            texte = "%s — aucune solution exploitable." % statut
+            bg, fg = "#f8d7da", "#721c24"
+        else:
+            texte = "Statut : %s" % statut
+            bg, fg = "#f2f2f2", "#333333"
+        self.banniere.config(text=texte, bg=bg, fg=fg)
 
     def _verifier_solution(self):
         if self.solution is None:

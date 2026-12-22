@@ -17,10 +17,15 @@ class ParametresFrame(ttk.LabelFrame):
         self.f2 = tk.DoubleVar(value=POIDS_DEFAUT["f2"])
         self.f3 = tk.DoubleVar(value=POIDS_DEFAUT["f3"])
         self.profil = tk.StringVar(value="standard")
-        self.timeout = tk.DoubleVar(value=30.0)
+        self.timeout = tk.DoubleVar(value=120.0)
         self.k_impose = tk.BooleanVar(value=False)
         self.k_valeur = tk.IntVar(value=0)
-        self.marge = tk.IntVar(value=1)
+        self.marge = tk.IntVar(value=0)
+        # Capacités libres : utilisées quand le profil vaut « personnalisé ».
+        self.capacites = {
+            t: tk.IntVar(value=PROFILS_CAPACITES["standard"][t])
+            for t in ("LV2", "LV1", "TP", "TD")
+        }
         # k par catégorie : chaque type peut être fixé indépendamment.
         self.k_types = {
             t: (tk.BooleanVar(value=False), tk.IntVar(value=0))
@@ -34,78 +39,111 @@ class ParametresFrame(ttk.LabelFrame):
         self._construire()
 
     def _construire(self):
-        poids = ttk.Frame(self)
+        poids = ttk.LabelFrame(self, text="Score (poids)", padding=6)
         poids.pack(fill="x")
-        ttk.Label(poids, text="Poids du score :").pack(side="left")
-        for titre, variable in (("f1", self.f1), ("f2", self.f2), ("f3", self.f3)):
+        ttk.Label(poids, text="Pondération :").pack(side="left")
+        for titre, variable in (("f1 équilibre", self.f1), ("f2 groupes", self.f2), ("f3 conflits", self.f3)):
             ttk.Label(poids, text=titre).pack(side="left", padx=(12, 2))
             ttk.Spinbox(
-                poids,
-                from_=0.0,
-                to=1.0,
-                increment=0.05,
-                textvariable=variable,
-                width=6,
-                format="%.2f",
+                poids, from_=0.0, to=1.0, increment=0.05,
+                textvariable=variable, width=6, format="%.2f",
             ).pack(side="left")
+        ttk.Label(
+            poids, text="(somme > 0 ; le score évaluateur utilise ces mêmes poids)",
+            foreground="#555555",
+        ).pack(side="left", padx=(12, 0))
 
-        courant = ttk.Frame(self)
-        courant.pack(fill="x", pady=(8, 0))
-        ttk.Label(courant, text="Profil de capacités :").pack(side="left")
-        ttk.Combobox(
-            courant,
+        caps = ttk.LabelFrame(self, text="Capacités des groupes", padding=6)
+        caps.pack(fill="x", pady=(6, 0))
+        ligne = ttk.Frame(caps)
+        ligne.pack(fill="x")
+        ttk.Label(ligne, text="Profil :").pack(side="left")
+        self.profil_combo = ttk.Combobox(
+            ligne,
             textvariable=self.profil,
-            values=tuple(PROFILS_CAPACITES),
+            values=tuple(PROFILS_CAPACITES) + ("personnalisé",),
             state="readonly",
             width=14,
-        ).pack(side="left", padx=(4, 16))
-        ttk.Label(courant, text="Timeout (s) :").pack(side="left")
-        ttk.Spinbox(
-            courant, from_=1, to=600, increment=5, textvariable=self.timeout, width=6
-        ).pack(side="left", padx=(4, 16))
-        ttk.Label(courant, text="Marge de groupes :").pack(side="left")
-        ttk.Spinbox(courant, from_=0, to=5, textvariable=self.marge, width=4).pack(side="left", padx=4)
+        )
+        self.profil_combo.pack(side="left", padx=(4, 16))
+        self.profil_combo.bind("<<ComboboxSelected>>", self._sur_profil)
+        ttk.Label(ligne, text="Marge de groupes :").pack(side="left")
+        ttk.Spinbox(ligne, from_=0, to=5, textvariable=self.marge, width=4).pack(side="left", padx=(4, 8))
+        ttk.Label(
+            ligne,
+            text="(0 = pool minimal, meilleur pour prouver l'optimalité)",
+            foreground="#555555",
+        ).pack(side="left")
 
-        cat = ttk.Frame(self)
-        cat.pack(fill="x", pady=(8, 0))
+        ligne2 = ttk.Frame(caps)
+        ligne2.pack(fill="x", pady=(4, 0))
+        ttk.Label(ligne2, text="Places max / groupe :").pack(side="left")
+        self.cap_spin = {}
+        for type_ in ("LV2", "LV1", "TP", "TD"):
+            ttk.Label(ligne2, text=type_).pack(side="left", padx=(10, 2))
+            spin = ttk.Spinbox(
+                ligne2, from_=1, to=200, textvariable=self.capacites[type_], width=5
+            )
+            spin.pack(side="left")
+            self.cap_spin[type_] = spin
+        self.mode_cap_label = ttk.Label(
+            ligne2, text="(profil standard)", foreground="#555555"
+        )
+        self.mode_cap_label.pack(side="left", padx=(10, 0))
+
+        contraintes = ttk.LabelFrame(self, text="Contraintes sur le nombre de groupes (optionnel)", padding=6)
+        contraintes.pack(fill="x", pady=(6, 0))
+        cat = ttk.Frame(contraintes)
+        cat.pack(fill="x")
         ttk.Label(cat, text="k par catégorie :").pack(side="left")
         for type_, (actif, valeur) in self.k_types.items():
-            ttk.Checkbutton(cat, text=type_, variable=actif).pack(
-                side="left", padx=(10, 2)
-            )
-            ttk.Spinbox(cat, from_=0, to=100, textvariable=valeur, width=4).pack(
-                side="left"
-            )
+            ttk.Checkbutton(cat, text=type_, variable=actif).pack(side="left", padx=(10, 2))
+            ttk.Spinbox(cat, from_=0, to=100, textvariable=valeur, width=4).pack(side="left")
 
-        langues = ttk.Frame(self)
+        langues = ttk.Frame(contraintes)
         langues.pack(fill="x", pady=(4, 0))
         ttk.Label(langues, text="k par langue (LV2) :").pack(side="left")
         for langue, (actif, valeur) in self.k_langues.items():
-            ttk.Checkbutton(langues, text=langue, variable=actif).pack(
-                side="left", padx=(10, 2)
-            )
-            ttk.Spinbox(langues, from_=0, to=100, textvariable=valeur, width=4).pack(
-                side="left"
-            )
+            ttk.Checkbutton(langues, text=langue, variable=actif).pack(side="left", padx=(10, 2))
+            ttk.Spinbox(langues, from_=0, to=100, textvariable=valeur, width=4).pack(side="left")
+
+        total = ttk.Frame(contraintes)
+        total.pack(fill="x", pady=(4, 0))
+        ttk.Checkbutton(total, text="Imposer k total =", variable=self.k_impose).pack(side="left")
+        ttk.Spinbox(total, from_=1, to=100, textvariable=self.k_valeur, width=5).pack(side="left", padx=(4, 16))
+        ttk.Label(
+            total, text="(laisser libre pour que le solveur choisisse k automatiquement)",
+            foreground="#555555",
+        ).pack(side="left")
 
         bas = ttk.Frame(self)
         bas.pack(fill="x", pady=(8, 0))
-        ttk.Checkbutton(bas, text="Imposer k =", variable=self.k_impose).pack(side="left")
-        ttk.Spinbox(bas, from_=1, to=100, textvariable=self.k_valeur, width=5).pack(side="left", padx=(4, 16))
+        ttk.Label(bas, text="Timeout (s) :").pack(side="left")
+        ttk.Spinbox(bas, from_=1, to=600, increment=30, textvariable=self.timeout, width=6).pack(side="left", padx=(4, 12))
         ttk.Label(
-            bas, text="Le greedy est toujours résolu pour la comparaison."
-        ).pack(side="left", padx=(8, 0))
+            bas,
+            text="Le greedy est toujours comparé. Pour prouver OPTIMAL : marge 0 + timeout élevé.",
+            foreground="#555555",
+        ).pack(side="left", padx=(0, 8))
         ttk.Button(bas, text="Réinitialiser", command=self.reinitialiser).pack(side="right")
+
+    def _sur_profil(self, _event=None):
+        profil = self.profil.get()
+        if profil in PROFILS_CAPACITES:
+            for type_, valeur in PROFILS_CAPACITES[profil].items():
+                self.capacites[type_].set(valeur)
 
     def reinitialiser(self):
         self.f1.set(POIDS_DEFAUT["f1"])
         self.f2.set(POIDS_DEFAUT["f2"])
         self.f3.set(POIDS_DEFAUT["f3"])
         self.profil.set("standard")
-        self.timeout.set(30.0)
+        self.timeout.set(120.0)
         self.k_impose.set(False)
         self.k_valeur.set(0)
-        self.marge.set(1)
+        self.marge.set(0)
+        for type_, valeur in PROFILS_CAPACITES["standard"].items():
+            self.capacites[type_].set(valeur)
         for actif, valeur in self.k_types.values():
             actif.set(False)
             valeur.set(0)
@@ -144,9 +182,19 @@ class ParametresFrame(ttk.LabelFrame):
                 raise ValueError(
                     "k par langue (%s) doit être >= 0" % langue
                 )
+        capacites = {type_: var.get() for type_, var in self.capacites.items()}
+        for type_, valeur in capacites.items():
+            if valeur <= 0:
+                raise ValueError("la capacité %s doit être > 0" % type_)
+        profil = self.profil.get()
+        if profil != "personnalisé":
+            # On garde le profil nommé comme source de vérité, mais on reflète
+            # ses capacités dans les champs pour que l'utilisateur voie bien.
+            capacites = dict(PROFILS_CAPACITES[profil])
         return {
             "poids": poids,
-            "profil": self.profil.get(),
+            "profil": profil,
+            "capacites": capacites,
             "timeout": timeout,
             "k": self.k_valeur.get() if self.k_impose.get() else None,
             "k_par_type": k_par_type or None,

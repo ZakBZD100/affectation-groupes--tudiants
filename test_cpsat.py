@@ -12,8 +12,10 @@ Le modèle suit la formalisation de la semaine 2 :
     C7  pas de groupe ouvert vide
 
 Le solveur choisit k(t) : aucun nombre de groupes n'est imposé de l'extérieur.
-L'objectif est pondéré (f1 + f2 + f3, 0.3/0.7/0.15 par défaut : f2 est
-prioritaire), avec une normalisation entière exacte. f3 est modélisé par des
+L'objectif est pondéré (f1 + f2 + f3, 0.25/0.60/0.15 par défaut : f2 est
+prioritaire), avec une normalisation entière exacte ; la constante B*f2_min
+est retirée de l'objectif pour que objectif/borne/gap portent sur la part
+optimisable. f3 est modélisé par des
 variables booléennes « paire de groupes de types différents partageant un
 étudiant », ce qui aligne le solveur sur le juge `evaluation.evaluer`. Les
 groupes sont des `groupes.Groupe` (nom, type, capacité, parent) ; un dict
@@ -373,6 +375,49 @@ def bati(s, groupes, a, blocs, nb, k=None, avec_f3=True, k_par_type=None,
                     if g1.nom in a[e] and g2.nom in a[e]:
                         # clause SAT : z ou non x(e,g1) ou non x(e,g2)
                         m.AddBoolOr([x[e, g1.nom].Not(), x[e, g2.nom].Not(), zz])
+        # Coupe valide : une paire active (z=1) suppose au moins un étudiant
+        # dans chacun des deux groupes, donc n[g] >= z pour chaque extrémité.
+        for (nom1, nom2), zz in z.items():
+            m.Add(n[nom1] >= zz)
+            m.Add(n[nom2] >= zz)
+
+    # Coupes de flot pour resserrer la borne inférieure de f3 : pour chaque
+    # paire de types (t1, t2), on répartit les effectifs en variables
+    # s[g1,g2] (étudiants communs aux deux groupes), avec
+    # s[g1,g2] <= min(C(g1), C(g2)) * z[g1,g2] et sommes par groupe = n[g].
+    # Toute affectation faisable admet une telle répartition (s = effectif
+    # réellement commun), donc aucune solution optimale n'est exclue ; en
+    # revanche la relaxation linéaire impose assez de z pour "transporter"
+    # les effectifs, ce qui fait monter best_bound de façon substantielle.
+    if avec_f3 and len(types) > 1:
+        for i, t1 in enumerate(types):
+            for t2 in types[i + 1:]:
+                g1s = [g for g in groupes if g.type == t1]
+                g2s = [g for g in groupes if g.type == t2]
+                flux = {}
+                for g1 in g1s:
+                    for g2 in g2s:
+                        cle = (
+                            (g1.nom, g2.nom)
+                            if (g1.nom, g2.nom) in z
+                            else (g2.nom, g1.nom)
+                        )
+                        if cle not in z:
+                            continue
+                        cap = min(g1.capacite, g2.capacite)
+                        v = m.NewIntVar(0, cap, "s_%s_%s" % (g1.nom, g2.nom))
+                        m.Add(v <= cap * z[cle])
+                        flux[(g1.nom, g2.nom)] = v
+                for g1 in g1s:
+                    m.Add(
+                        n[g1.nom]
+                        == sum(flux.get((g1.nom, g2.nom), 0) for g2 in g2s)
+                    )
+                for g2 in g2s:
+                    m.Add(
+                        n[g2.nom]
+                        == sum(flux.get((g1.nom, g2.nom), 0) for g1 in g1s)
+                    )
 
     # f1 intra-bloc : sum_g |k_b n(g) - N_b|, groupes ouverts seulement
     ec_par_bloc = []
@@ -397,11 +442,25 @@ def bati(s, groupes, a, blocs, nb, k=None, avec_f3=True, k_par_type=None,
             ecs.append(v)
         ec_par_bloc.append(ecs)
 
+    # Symétrie : groupes identiques (même type, capacité, parent, même bloc)
+    # sont interchangeables. On impose un ordre pour réduire l'espace de recherche
+    # et aider CP-SAT à prouver l'optimalité.
+    classes = {}
+    for idx, bloc in enumerate(blocs):
+        for nom in bloc["groupes"]:
+            g = par_nom[nom]
+            cle = (g.type, g.capacite, g.parent, bloc["cle"])
+            classes.setdefault(cle, []).append(nom)
+    for noms_classe in classes.values():
+        for g1, g2 in zip(noms_classe, noms_classe[1:]):
+            m.Add(y[g1] >= y[g2])
+            m.Add(n[g1] >= n[g2])
+
     return m, x, y, n, ec_par_bloc, z
 
 
 def resoudre(s, groupes, k=None, compat=None, poids=None, comparer=False,
-             timeout=None, k_par_type=None, k_par_bloc=None):
+             timeout=None, k_par_type=None, k_par_bloc=None, workers=None):
     """Résout l'affectation multi-type et renvoie (statut, aff, eff, ind).
 
     s           : {étudiant: LV2}
@@ -460,11 +519,45 @@ def resoudre(s, groupes, k=None, compat=None, poids=None, comparer=False,
             if nb[idx] > 0
             for v in ecs
         )
-        m.Minimize(A * f1_int + B * sum(y.values()) + C * sum(z.values()))
+        # Réduction des coefficients par PGCD : même optimum, nombres plus petits.
+        g = math.gcd(A, math.gcd(B, C))
+        if g > 1:
+            A, B, C = A // g, B // g, C // g
+        # On retire la constante B*f2_min (somme(y) >= f2_min par C5a) :
+        # l'argmin est inchangé, mais objectif/best_bound/gap mesurent
+        # désormais l'écart sur la part réellement optimisable du score.
+        m.Minimize(
+            A * f1_int
+            + B * (sum(y.values()) - f2_min)
+            + C * sum(z.values())
+        )
+
+    # Point de départ : la solution greedy donne une borne faisable rapide,
+    # ce qui aide CP-SAT à prouver l'optimalité (ou à trouver mieux).
+    try:
+        from heuristique import greedy as _greedy_hint
+        aff_h, _ = _greedy_hint(s, groupes, compat=compat)
+        if aff_h:
+            ouverts_h = set()
+            for e, ae in aff_h.items():
+                for type_, nom_g in ae.items():
+                    if (e, nom_g) in x:
+                        m.AddHint(x[e, nom_g], 1)
+                    ouverts_h.add(nom_g)
+            for e in s:
+                for nom_g in noms:
+                    if (e, nom_g) in x and aff_h.get(e, {}).get(par_nom[nom_g].type) != nom_g:
+                        m.AddHint(x[e, nom_g], 0)
+            for nom_g in noms:
+                m.AddHint(y[nom_g], 1 if nom_g in ouverts_h else 0)
+    except Exception:
+        pass
 
     solver = cp_model.CpSolver()
     solver.parameters.max_time_in_seconds = 10 if timeout is None else timeout
     solver.parameters.random_seed = 7
+    solver.parameters.num_search_workers = 8 if workers is None else workers
+    solver.parameters.linearization_level = 2
     t_solve = time.perf_counter()
     statut = solver.Solve(m)
     temps_s = time.perf_counter() - t_solve
@@ -582,8 +675,10 @@ def resoudre(s, groupes, k=None, compat=None, poids=None, comparer=False,
         from evaluation import evaluer
 
         aff_g, _ = greedy(s, groupes, compat=compat)
-        r_g = evaluer(s, groupes, aff_g, compat=compat)
-        r_c = evaluer(s, groupes, aff, compat=compat)
+        # Même évaluateur ET mêmes poids que le solveur : la comparaison doit
+        # refléter le choix de l'utilisateur, pas les poids par défaut.
+        r_g = evaluer(s, groupes, aff_g, compat=compat, poids=poids)
+        r_c = evaluer(s, groupes, aff, compat=compat, poids=poids)
         ind["greedy"] = {
             "faisable": r_g.faisable,
             "k": r_g.detail["k"] if r_g.faisable else None,

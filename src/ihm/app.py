@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import queue
 import threading
+import time
 import tkinter as tk
 import traceback
 from tkinter import messagebox, ttk
@@ -24,6 +25,7 @@ class Application(tk.Tk):
         self.minsize(1000, 700)
         self.file = queue.Queue()
         self._resolution_en_cours = False
+        self._resolution_debut = None
         self.donnees = None  # assigné après construction (callback pendant l'init)
 
         self.notebook = ttk.Notebook(self)
@@ -84,15 +86,20 @@ class Application(tk.Tk):
             return
 
         self._resolution_en_cours = True
+        self._resolution_debut = time.monotonic()
         self.resultats.set_solve_state(False)
-        self.resultats.set_occupation("Résolution en cours… (le solveur peut prendre le timeout)")
-        self.etat.config(text="Résolution de %s…" % instance.nom)
+        self.resultats.effacer()
+        self.resultats.set_occupation("Résolution en cours… le solveur peut utiliser tout le timeout.")
+        self.etat.config(
+            text="Résolution de %s (timeout %ss)…" % (instance.nom, params.get("timeout"))
+        )
         self.update_idletasks()
         fil = threading.Thread(
             target=self._travail, args=(instance, params), daemon=True
         )
         fil.start()
         self.after(120, self._verifier_file)
+        self.after(200, self._maj_temps)
 
     def _travail(self, instance, params):
         """Exécuté dans un thread : ne touche jamais aux widgets Tkinter."""
@@ -101,6 +108,17 @@ class Application(tk.Tk):
         except Exception:
             self.file.put(("erreur", traceback.format_exc()))
 
+    def _maj_temps(self):
+        if not self._resolution_en_cours or self._resolution_debut is None:
+            return
+        ecoule = time.monotonic() - self._resolution_debut
+        self.resultats.set_occupation(
+            "Résolution en cours… %.1f s écoulées (le solveur peut utiliser tout le timeout)."
+            % ecoule
+        )
+        self.etat.config(text="Résolution en cours… %.1f s" % ecoule)
+        self.after(200, self._maj_temps)
+
     def _verifier_file(self):
         try:
             genre, contenu = self.file.get_nowait()
@@ -108,17 +126,21 @@ class Application(tk.Tk):
             self.after(120, self._verifier_file)
             return
 
+        ecoule = 0.0
+        if self._resolution_debut is not None:
+            ecoule = time.monotonic() - self._resolution_debut
         self._resolution_en_cours = False
         self.resultats.set_solve_state(True)
         if genre == "erreur":
-            self.etat.config(text="Erreur pendant la résolution.")
+            self.etat.config(text="Erreur pendant la résolution (%.1f s)." % ecoule)
             messagebox.showerror("Résolution", contenu, parent=self)
             return
         self.resultats.afficher(contenu)
         self.structure.afficher(contenu)
         self.notebook.select(self.resultats)
         self.etat.config(
-            text="Terminé : %s — %s" % (contenu["instance"].nom, contenu["ind"].get("statut", "?"))
+            text="Terminé en %.1f s : %s — %s"
+            % (ecoule, contenu["instance"].nom, contenu["ind"].get("statut", "?"))
         )
 
 

@@ -113,9 +113,11 @@ def construire_groupes(
     solveur la liberté d'en ouvrir un de plus que le minimum. `capacites` doit
     contenir une capacité pour chaque type demandé.
 
-    TP/TD : les TD sont créés avant les TP ; chaque TP reçoit un TD parent en
-    round-robin. Il n'y a aucun ratio fixe : le solveur ouvre le nombre de TP
-    qu'il veut, et un TD peut donc porter 1, 2, 3... TP ouverts.
+    TP/TD : les TD sont créés avant les TP. Chaque TD reçoit assez de TP
+    candidats pour couvrir sa capacité (`ceil(C_TD / C_TP)`), afin que le
+    solveur puisse fermer un TD même quand plusieurs TP lui sont nécessaires
+    (sinon le parent round-robin impose un TD de plus). Le pool global contient
+    aussi au moins `ceil(N/C_TP) + marge` TP.
     """
     if marge < 0:
         raise ValueError("marge doit être >= 0")
@@ -149,7 +151,11 @@ def construire_groupes(
             groupes.append(Groupe(nom, "TD", cap["TD"]))
 
     if "TP" in types:
-        for i in range(1, ceil(n / cap["TP"]) + marge + 1):
+        # Assez de TP par TD pour couvrir un TD complet, sinon le parent fixe
+        # empêche le solveur de fermer un TD pourtant inutile.
+        tp_par_td = max(1, ceil(cap["TD"] / cap["TP"]))
+        nb_tp = max(ceil(n / cap["TP"]) + marge, tp_par_td * len(noms_td))
+        for i in range(1, nb_tp + 1):
             parent = noms_td[(i - 1) % len(noms_td)]
             groupes.append(Groupe(f"TP{i}", "TP", cap["TP"], parent))
 
