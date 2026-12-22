@@ -474,6 +474,10 @@ def resoudre(s, groupes, k=None, compat=None, poids=None, comparer=False,
             if nb[idx] > 0
             for v in ecs
         )
+        # Réduction des coefficients par PGCD : même optimum, nombres plus petits.
+        g = math.gcd(A, math.gcd(B, C))
+        if g > 1:
+            A, B, C = A // g, B // g, C // g
         m.Minimize(A * f1_int + B * sum(y.values()) + C * sum(z.values()))
 
     # Point de départ : la solution greedy donne une borne faisable rapide,
@@ -618,8 +622,10 @@ def resoudre(s, groupes, k=None, compat=None, poids=None, comparer=False,
         from evaluation import evaluer
 
         aff_g, _ = greedy(s, groupes, compat=compat)
-        r_g = evaluer(s, groupes, aff_g, compat=compat)
-        r_c = evaluer(s, groupes, aff, compat=compat)
+        # Même évaluateur ET mêmes poids que le solveur : la comparaison doit
+        # refléter le choix de l'utilisateur, pas les poids par défaut.
+        r_g = evaluer(s, groupes, aff_g, compat=compat, poids=poids)
+        r_c = evaluer(s, groupes, aff, compat=compat, poids=poids)
         ind["greedy"] = {
             "faisable": r_g.faisable,
             "k": r_g.detail["k"] if r_g.faisable else None,

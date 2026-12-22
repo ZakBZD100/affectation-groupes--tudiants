@@ -45,7 +45,11 @@ def resoudre_interface(instance, params):
         k_par_type=params.get("k_par_type"),
         k_par_bloc=params.get("k_par_bloc"),
     )
-    evaluation = evaluer(s, groupes, aff, compat=compat) if aff else None
+    evaluation = (
+        evaluer(s, groupes, aff, compat=compat, poids=params["poids"])
+        if aff
+        else None
+    )
     return {
         "instance": instance,
         "statut": statut,
