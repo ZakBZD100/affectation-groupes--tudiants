@@ -38,6 +38,7 @@ class InverseFrame(ttk.Frame):
         self.resultat = None
         self.evaluation = None
         self._en_cours = False
+        self._debut = None
         self.file = queue.Queue()
         self._construire()
         self.actualiser()
@@ -97,9 +98,9 @@ class InverseFrame(ttk.Frame):
         ligne = ttk.Frame(actions)
         ligne.pack(fill="x")
         ttk.Label(ligne, text="Budget par résolution (s) :").pack(side="left")
-        self.budget = tk.DoubleVar(value=8.0)
+        self.budget = tk.DoubleVar(value=60.0)
         ttk.Spinbox(
-            ligne, from_=1.0, to=120.0, increment=2.0,
+            ligne, from_=1.0, to=600.0, increment=10.0,
             textvariable=self.budget, width=6,
         ).pack(side="left", padx=(4, 12))
         self.bouton_apprendre = ttk.Button(
@@ -325,9 +326,11 @@ class InverseFrame(ttk.Frame):
         self.resultat = None
         self._ecrire_resultat("")
         self._en_cours = True
+        self._debut = time.monotonic()
         self._maj_boutons()
-        self.etat.config(text="Apprentissage en cours…")
+        self.etat.config(text="Apprentissage en cours… 0.0 s")
         self.after(120, self._verifier_file)
+        self.after(200, self._maj_temps)
         fil = threading.Thread(
             target=self._travail,
             args=(instance, params, self.aff_star, budget),
@@ -344,6 +347,13 @@ class InverseFrame(ttk.Frame):
             self.file.put(("ok", (resultat, evaluation, time.monotonic() - debut)))
         except Exception:
             self.file.put(("erreur", traceback.format_exc()))
+
+    def _maj_temps(self):
+        if not self._en_cours or self._debut is None:
+            return
+        ecoule = time.monotonic() - self._debut
+        self.etat.config(text="Apprentissage en cours… %.1f s" % ecoule)
+        self.after(200, self._maj_temps)
 
     def _verifier_file(self):
         if not self.winfo_exists():
