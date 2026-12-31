@@ -171,11 +171,14 @@ def meme_effectifs(a, b):
 # ---------------------------------------------------------------------------
 # Candidats : les "autres affectations" qui concurrencent a*
 # ---------------------------------------------------------------------------
-def _deplacements(aff, groupes, nb, rng):
-    """Voisinage qui change les effectifs : un etudiant change de groupe
-    (capacite respectee, meme type). Contrairement a une permutation, les
-    criteres bougent. Les deplacements qui cassent C4 sont ecartes plus loin
-    par `vecteur` (affectation infaisable)."""
+def _deplacements(aff, groupes, nb, rng, compat=None):
+    """Voisinage qui change les effectifs : un etudiant change de groupe.
+
+    Contrairement a une permutation, les criteres bougent. En multi-type, un
+    changement de TP entraine aussi le TD parent (C4) et un changement de LV2
+    reste dans la langue choisie (C3) si `compat` est fourni : les candidats
+    sont ainsi faisables des le depart, pas seulement apres filtrage.
+    """
     par_nom, _ = _normaliser_groupes(groupes)
     if len(par_nom) < 2:
         return []
@@ -189,10 +192,19 @@ def _deplacements(aff, groupes, nb, rng):
         e = rng.choice(cles)
         cur = courant[e]
         if isinstance(cur, dict):
-            t = rng.choice(sorted(cur))
+            types = [t for t in ("LV2", "LV1", "TP") if t in cur]
+            if not types:
+                continue
+            t = rng.choice(types)
             src = cur[t]
-            possibles = [n for n, g in par_nom.items()
-                         if g.type == t and n != src]
+            if t == "LV2" and compat and e in compat:
+                possibles = [
+                    n for n, g in par_nom.items()
+                    if g.type == "LV2" and n != src and n in compat[e]
+                ]
+            else:
+                possibles = [n for n, g in par_nom.items()
+                             if g.type == t and n != src]
         else:
             t, src = None, cur
             possibles = [n for n in par_nom if n != src]
@@ -212,6 +224,15 @@ def _deplacements(aff, groupes, nb, rng):
                  for e2, v2 in courant.items()}
         if t is None:
             copie[e] = dst
+        elif t == "TP":
+            td = par_nom[dst].parent
+            if td is None or td not in par_nom:
+                continue
+            # Si le TD change, il faut une place libre dans le nouveau TD.
+            if cur.get("TD") != td and effectifs.get(td, 0) >= par_nom[td].capacite:
+                continue
+            copie[e]["TP"] = dst
+            copie[e]["TD"] = td
         else:
             copie[e][t] = dst
         cle = _cle(copie)
@@ -246,9 +267,10 @@ def candidats(s, groupes, aff_star, compat=None, avec_cpsat=True,
             if aff_c:
                 brut.append(aff_c)
 
-    brut.extend(_deplacements(aff_star, groupes, nb_perturb, rng))
+    brut.extend(_deplacements(aff_star, groupes, nb_perturb, rng, compat=compat))
     if aff_g:
-        brut.extend(_deplacements(aff_g, groupes, max(5, nb_perturb // 2), rng))
+        brut.extend(_deplacements(aff_g, groupes, max(5, nb_perturb // 2), rng,
+                                  compat=compat))
 
     vus = {_cle(aff_star)}
     uniques = []
@@ -430,6 +452,31 @@ def inverser(s, groupes, aff_star, compat=None, w0=None, avec_cpsat=True,
     def poids_de(w):
         return dict(zip(CRITERES, w))
 
+    if len(vecteurs) < 2:
+        # Aucun concurrent faisable dans le voisinage : on interroge le
+        # solveur sous w0 pour obtenir un vrai concurrent, ou conclure
+        # proprement qu'aucun autre candidat n'est disponible.
+        somme_w0 = sum(float(w0[c]) for c in CRITERES)
+        w0t = tuple(float(w0[c]) / somme_w0 for c in CRITERES)
+        _, aff_new, _, _ = resoudre(s, groupes, compat=compat,
+                                    poids=poids_de(w0t),
+                                    timeout=verif_timeout)
+        if aff_new and _cle(aff_new) not in vus:
+            v = vecteur(s, groupes, aff_new, compat=compat)
+            if v is not None:
+                vus.add(_cle(aff_new))
+                vecteurs.append(v)
+        if len(vecteurs) < 2:
+            return {
+                "n": len(s), "nb_candidats": 0, "tours": 0,
+                "criteres_actifs": actifs, "f_etoile": v_star,
+                "score_etoile": r_ref.score, "w0": w0t,
+                "w_etoile": None, "nb_ex_aequo": None, "marge_min": None,
+                "retrouve_a": False, "preuve_optimale": False,
+                "aff_reprise": None, "score_etoile_w": None,
+                "score_reprise": None,
+            }
+
     # Plans tournants : le CP-SAT sert d'oracle de separation. Les
     # contraintes ne portent que sur les candidats connus ; tant qu'il
     # existe une affectation qui bat a* sous w*, elle devient une contrainte.
@@ -564,6 +611,17 @@ def validation(nb=3, seed=11, timeout=12.0, w_true=None, w0=None):
 
 
 def _principal():
+    if not os.path.isfile(
+        os.path.join(
+            RACINE, "donnees", "CPB1 S1 2026-2027 - septembre - Projet 3A.grist"
+        )
+    ):
+        print(
+            "Base réelle absente : donnees/CPB1 S1 2026-2027 - septembre - "
+            "Projet 3A.grist"
+        )
+        print("Pour tester l'inversion sans cette base : inverse.validation()")
+        return 1
     s, groupes, aff_ref = instance_reelle_complete()
     print("Instance reelle complete : n=%d etudiants, %d groupes, types %s"
           % (len(s), len(groupes), sorted({g.type for g in groupes})))

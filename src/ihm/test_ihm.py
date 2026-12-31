@@ -14,8 +14,14 @@ from generateur_instances import generer_instance  # noqa: E402
 from ihm.donnees import instance_depuis_lignes, lire_csv_etudiants  # noqa: E402
 from ihm.explorateur import lire_csv  # noqa: E402
 from ihm.instances import lire_instances_precalculees  # noqa: E402
+from ihm.onglet_inverse import arrondir_poids  # noqa: E402
 from ihm.resultats import exporter_solutions, exporter_solution  # noqa: E402
-from ihm.solution import resoudre_interface, resoudre_lots  # noqa: E402
+from ihm.solution import (  # noqa: E402
+    analyser_inverse,
+    lire_affectation_csv,
+    resoudre_interface,
+    resoudre_lots,
+)
 
 
 def test_saisie_manuelle():
@@ -34,7 +40,7 @@ def test_saisie_manuelle():
         pass
     else:
         raise AssertionError("LV2 inconnue acceptée")
-    print("1/8 saisie manuelle OK (ids 1..n, statuts, distribution)")
+    print("1/10 saisie manuelle OK (ids 1..n, statuts, distribution)")
 
 
 def test_import_csv():
@@ -50,7 +56,7 @@ def test_import_csv():
         inst = instance_depuis_lignes(lignes, nom="import")
         assert [e.id for e in inst.etudiants] == [1, 2]
         assert inst.etudiants[1].choix_tardif is True
-    print("2/8 import CSV OK (BOM, alias de colonnes, renommage des ids)")
+    print("2/10 import CSV OK (BOM, alias de colonnes, renommage des ids)")
 
 
 def test_generation_reproductible():
@@ -58,7 +64,7 @@ def test_generation_reproductible():
     b = generer_instance(n=50, seed=7)
     assert a == b
     assert generer_instance(n=50, seed=8) != a
-    print("3/8 génération blake2b reproductible OK")
+    print("3/10 génération blake2b reproductible OK")
 
 
 def test_resolution_et_exports():
@@ -103,7 +109,7 @@ def test_resolution_et_exports():
             assert len(lignes_r) == 12
             assert all(r["respecte_choix"] == "True" for r in lignes_r)
             assert all(r["td_parent"] == r["groupe_td"] for r in lignes_r)
-    print("4/8 résolution + 3 CSV OK (greedy systématique, 12 lignes, C3/C4)")
+    print("4/10 résolution + 3 CSV OK (greedy systématique, 12 lignes, C3/C4)")
 
 
 def test_explorateur():
@@ -111,7 +117,7 @@ def test_explorateur():
     lignes = lire_csv(chemin)
     assert len(lignes) == 27
     assert all(ligne["nom"] for ligne in lignes)
-    print("5/8 explorateur OK (27 instances lues)")
+    print("5/10 explorateur OK (27 instances lues)")
 
 
 def test_instances_precalculees():
@@ -126,7 +132,7 @@ def test_instances_precalculees():
         assert all(e.statut in ("normal", "cesure", "redoublant") for e in instance.etudiants)
     noms = [c["instance"].nom for c in candidats]
     assert len(set(noms)) == 27
-    print("6/8 instances pré-calculées reconstruites OK (27, uniques)")
+    print("6/10 instances pré-calculées reconstruites OK (27, uniques)")
 
 
 def test_resolution_lots_et_export_groupe():
@@ -169,7 +175,7 @@ def test_resolution_lots_et_export_groupe():
                     assert len(list(lecture)) == 2
                 else:
                     assert len(list(lecture)) == 22
-    print("7/8 résolution lots + export groupé OK (2 instances, 22 étudiants)")
+    print("7/10 résolution lots + export groupé OK (2 instances, 22 étudiants)")
 
 
 def test_k_par_langue_interface():
@@ -204,7 +210,67 @@ def test_k_par_langue_interface():
         assert "Autre" in str(exc), exc
     else:
         raise AssertionError("une langue absente doit lever ValueError")
-    print("8/8 k par langue via l'interface OK (2+2 groupes, langue absente refusée)")
+    print("8/10 k par langue via l'interface OK (2+2 groupes, langue absente refusée)")
+
+
+def test_import_affectation_csv():
+    """Le CSV d'affectation relu (exports ou format simple) rend exactement a*."""
+    inst = instance_depuis_lignes(
+        [{"lv2": "Allemand" if i % 2 else "Espagnol", "statut": "normal"}
+         for i in range(12)],
+        nom="test_inverse_csv", seed=5,
+    )
+    params = {
+        "poids": {"f1": 0.25, "f2": 0.60, "f3": 0.15},
+        "profil": "standard", "timeout": 10, "k": None, "marge": 1,
+    }
+    solution = resoudre_interface(inst, params)
+    with tempfile.TemporaryDirectory() as dossier:
+        chemins = exporter_solution(inst, solution, dossier)
+        # Export complet de l'appli (lv2 = choix + groupe_lv2 = affectation)
+        assert lire_affectation_csv(chemins["etudiants"], inst) == solution["aff"]
+        # Format simple (sans id, sans statut)
+        simple = os.path.join(dossier, "simple.csv")
+        with open(simple, "w", encoding="utf-8-sig", newline="") as f:
+            f.write("LV2,LV1,TP,TD\n")
+            for e in inst.etudiants:
+                g = solution["aff"][e.id]
+                f.write("%s,%s,%s,%s\n" % (g["LV2"], g["LV1"], g["TP"], g["TD"]))
+        assert lire_affectation_csv(simple, inst) == solution["aff"]
+        manquant = os.path.join(dossier, "manquant.csv")
+        with open(manquant, "w", encoding="utf-8-sig", newline="") as f:
+            f.write("id,LV2\n1,LV2_Allemand_1\n")
+        try:
+            lire_affectation_csv(manquant, inst)
+        except ValueError as exc:
+            assert "manquantes" in str(exc)
+        else:
+            raise AssertionError("colonnes manquantes non détectées")
+    print("9/10 import CSV d'affectation OK (exports + format simple)")
+
+
+def test_optimisation_inverse_interface():
+    """L'onglet apprend w* depuis a* et le renvoie au format des poids UI."""
+    inst = instance_depuis_lignes(
+        [{"lv2": "Allemand" if i % 2 else "Espagnol", "statut": "normal"}
+         for i in range(12)],
+        nom="test_inverse", seed=5,
+    )
+    params = {
+        "poids": {"f1": 0.25, "f2": 0.60, "f3": 0.15},
+        "profil": "standard", "timeout": 10, "k": None, "marge": 1,
+    }
+    solution = resoudre_interface(inst, params)
+    resultat, evaluation = analyser_inverse(
+        inst, params, solution["aff"], budget=4.0
+    )
+    assert evaluation.faisable
+    assert resultat is not None and resultat["w_etoile"] is not None
+    assert abs(sum(resultat["w_etoile"]) - 1.0) < 1e-6
+    assert resultat["retrouve_a"] is True
+    w_ui = arrondir_poids(resultat["w_etoile"])
+    assert abs(sum(w_ui) - 1.0) < 1e-9 and all(0 <= x <= 1 for x in w_ui)
+    print("10/10 optimisation inverse via l'interface OK (w* applicable)")
 
 
 if __name__ == "__main__":
@@ -216,4 +282,6 @@ if __name__ == "__main__":
     test_instances_precalculees()
     test_resolution_lots_et_export_groupe()
     test_k_par_langue_interface()
-    print("8/8 tests de l'interface passent")
+    test_import_affectation_csv()
+    test_optimisation_inverse_interface()
+    print("10/10 tests de l'interface passent")

@@ -69,6 +69,20 @@ def selftest():
         statut, solution["ind"]["score"], solution["ind"]["k"], greedy["score"], delta
     ))
 
+    from ihm.solution import analyser_inverse
+
+    params = {
+        "poids": dict(POIDS_DEFAUT), "profil": "standard",
+        "timeout": 10, "k": None, "marge": 1,
+    }
+    inv, eval_inv = analyser_inverse(instance, params, solution["aff"], budget=2.0)
+    assert eval_inv.faisable and inv is not None
+    print("selftest optimisation inverse OK : w*=%s, retrouve_a=%s" % (
+        None if inv["w_etoile"] is None
+        else tuple(round(x, 3) for x in inv["w_etoile"]),
+        inv["retrouve_a"],
+    ))
+
 
 if __name__ == "__main__":
     if "--selftest" in sys.argv:

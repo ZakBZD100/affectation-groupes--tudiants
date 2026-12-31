@@ -30,7 +30,7 @@ L'interface de bureau utilise **le vrai solveur CP-SAT** du projet : contraireme
 python app.py
 ```
 
-Six onglets :
+Sept onglets :
 
 1. **Données** — saisie manuelle d'étudiants, import CSV (`id, lv2, statut,
    choix_tardif`) ou génération aléatoire reproductible (graine `blake2b`,
@@ -61,6 +61,13 @@ Six onglets :
    langue » : cette vue rend le mélange explicite.
 6. **Instances pré-calculées** — exploration des 27 instances de `exports/`
    sans relancer le solveur.
+7. **Optimisation inverse** — apprendre les poids `w*` qui rendent optimale une
+   affectation de référence `a*` : soit la solution affichée dans Résultats,
+   soit un CSV importé (`id, LV2, LV1, TP, TD` ou `groupe_lv2, …` comme les
+   exports de l'appli ; un bouton « Exporter un modèle CSV… » prérempli est
+   disponible). Après vérification de faisabilité et apprentissage en
+   arrière-plan, un clic sur « Appliquer w* aux poids » (ou « Appliquer w* et
+   résoudre ») reporte `w*` dans l'onglet Paramètres.
 
 Tests des briques non graphiques :
 
@@ -259,6 +266,28 @@ Comparaison avec l'affectation réelle de septembre. Ce script exige le fichier
 `donnees/CPB1 S1 2026-2027 - septembre - Projet 3A.grist`, absent du dépôt :
 il échoue explicitement tant que la base n'est pas fournie.
 
+### Optimisation inverse (S7)
+
+```bash
+python src/inverse.py
+python -m pytest src/test_inverse.py
+```
+
+À partir d'une affectation historique `a*`, `src/inverse.py` apprend les poids
+`w*` qui la rendent optimale (programme quadratique convexe à 3 variables +
+plans tournants avec CP-SAT comme oracle de séparation). Les tests sur vecteurs
+fabriqués et sur instance générée tournent sans données locales ; la partie
+« instance réelle » (`_principal()` et 2 tests) exige
+`donnees/CPB1 S1 2026-2027 - septembre - Projet 3A.grist` et est sautée si la
+base est absente. Sans cette base, `inverse.validation()` fournit un contrôle
+de bout en bout sur instances générées.
+
+Dans l'application (`python app.py`), l'onglet **Optimisation inverse** fait la
+même chose sans ligne de commande : choisir `a*` (solution affichée ou CSV),
+cliquer « Apprendre les poids (w*) », puis « Appliquer w* aux poids ». Le budget
+par résolution (8 s par défaut) borne le temps total ; l'inversion est lancée
+dans un thread et n'applique jamais les poids sans confirmation.
+
 ### Démonstration du générateur
 
 ```bash
@@ -395,5 +424,8 @@ src/banc_essai.py              sensibilité au nombre de groupes
 src/heuristique.py             greedy + comparaison CP-SAT
 src/comparaison_s3.py          comparaison sur données réelles (.grist)
 src/comparaison_s4.py          comparaison greedy / CP-SAT / réel
+src/inverse.py                 optimisation inverse : apprentissage des poids w*
+src/test_inverse.py            tests de l'optimisation inverse
+src/ihm/onglet_inverse.py      onglet « Optimisation inverse » (a* → w* → poids UI)
 docs/semaine2_formalisation.pdf  formalisation (C1–C7, f1–f3)
 ```

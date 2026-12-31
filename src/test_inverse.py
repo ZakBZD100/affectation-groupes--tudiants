@@ -25,6 +25,22 @@ from inverse import (  # noqa: E402
 W_VRAI = {"f1": 0.55, "f2": 0.35, "f3": 0.10}
 
 
+CHEMIN_REEL = os.path.join(
+    RACINE, "donnees", "CPB1 S1 2026-2027 - septembre - Projet 3A.grist"
+)
+
+
+def _instance_reelle():
+    """Charge l'affectation réelle, ou saute le test si la base locale est absente."""
+    import pytest
+
+    if not os.path.isfile(CHEMIN_REEL):
+        pytest.skip("base réelle .grist absente du dépôt")
+    from experiences import instance_reelle
+
+    return instance_reelle()
+
+
 def _somme_ok(w):
     return w is not None and abs(sum(w) - 1.0) < 1e-6 and all(
         x >= -1e-9 for x in w
@@ -99,9 +115,7 @@ def test_vecteur_refuse_les_trop_courts():
 # Le voisinage
 # ---------------------------------------------------------------------------
 def test_deplacements_changent_les_effectifs_et_respectent_les_capacites():
-    from experiences import instance_reelle
-
-    s, groupes, aff = instance_reelle()
+    s, groupes, aff = _instance_reelle()
     deplacements = _deplacements(aff, groupes, 15, random.Random(0))
     assert deplacements
     capacites = dict(groupes)
@@ -115,9 +129,7 @@ def test_deplacements_changent_les_effectifs_et_respectent_les_capacites():
 
 
 def test_vecteur_de_l_instance_reelle():
-    from experiences import instance_reelle
-
-    s, groupes, aff = instance_reelle()
+    s, groupes, aff = _instance_reelle()
     v = vecteur(s, groupes, aff)
     assert v is not None and len(v) == 3
     assert all(0.0 <= x <= 1.0 for x in v)

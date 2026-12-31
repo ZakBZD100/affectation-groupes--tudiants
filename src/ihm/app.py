@@ -11,6 +11,7 @@ from tkinter import messagebox, ttk
 from .donnees import DonneesFrame
 from .explorateur import ExplorateurFrame
 from .lots import ResolutionLotsFrame
+from .onglet_inverse import InverseFrame
 from .parametres import ParametresFrame
 from .resultats import ResultatsFrame
 from .solution import resoudre_interface
@@ -37,12 +38,14 @@ class Application(tk.Tk):
         self.structure = StructureFrame(self.notebook)
         self.lots = ResolutionLotsFrame(self.notebook, app=self)
         self.explorateur = ExplorateurFrame(self.notebook)
+        self.inverse = InverseFrame(self.notebook, app=self)
         self.notebook.add(self.donnees, text="Données")
         self.notebook.add(self.parametres, text="Paramètres")
         self.notebook.add(self.lots, text="Résolution lots")
         self.notebook.add(self.resultats, text="Résultats")
         self.notebook.add(self.structure, text="Structure")
         self.notebook.add(self.explorateur, text="Instances pré-calculées")
+        self.notebook.add(self.inverse, text="Optimisation inverse")
         self.notebook.bind("<<NotebookTabChanged>>", self._onglet_change)
 
         self.etat = ttk.Label(
@@ -62,12 +65,16 @@ class Application(tk.Tk):
             self.etat.config(text="En attente de données…")
         if hasattr(self, "lots"):
             self.lots.actualiser_unitaire()
+        if hasattr(self, "inverse"):
+            self.inverse.actualiser()
 
     def _onglet_change(self, _evenement=None):
         """Rafraîchit la liste plurielle quand on entre dans l'onglet dédié."""
         if hasattr(self, "lots") and self.notebook.select() == str(self.lots):
             self.lots.actualiser()
             self.lots.actualiser_unitaire()
+        if hasattr(self, "inverse") and self.notebook.select() == str(self.inverse):
+            self.inverse.actualiser()
 
     def afficher_solution(self, solution):
         """Met à jour les onglets Résultats et Structure pour une solution."""
