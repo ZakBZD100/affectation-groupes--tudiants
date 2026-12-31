@@ -18,3 +18,8 @@ docs/Sujet/
 
 # copies annotées des diapositives : restent en local, jamais poussées
 *_annote*.pdf
+
+# livrables : seuls les deux PDF finaux sont poussés
+livrables/*
+!livrables/rapport.pdf
+!livrables/soutenance_finale.pdf
