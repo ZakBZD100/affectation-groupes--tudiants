@@ -91,6 +91,9 @@ def greedy(s, groupes, compat=None):
                     # phase TD et se déclare à tort « non faisable ».
                     def _parent_ok(nom):
                         parent = par_nom[nom].parent
+                        if parent is None:
+                            # instance mono-type (TP seuls, sans TD parent)
+                            return True
                         return (
                             parent in ouv
                             and parent in a[e]
@@ -99,6 +102,8 @@ def greedy(s, groupes, compat=None):
 
                     def _cle_tp(nom):
                         parent = par_nom[nom].parent
+                        if parent is None:
+                            return (0.0, eff[nom])
                         return (eff[parent] / par_nom[parent].capacite, eff[nom])
 
                     utilisables = [n for n in candidats if _parent_ok(n)]
