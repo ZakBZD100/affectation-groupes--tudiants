@@ -18,6 +18,7 @@ from tkinter import filedialog, messagebox, ttk
 
 from .chemins import SRC  # noqa: F401  (configure sys.path)
 from .solution import analyser_inverse, lire_affectation_csv, preparer_interface
+from .ui_utils import AIDE_TEXTES, PALETTE, PRESETS_INVERSE, afficher_erreur, installer_tooltip
 from evaluation import evaluer
 
 CRITERES = ("f1", "f2", "f3")
@@ -97,21 +98,36 @@ class InverseFrame(ttk.Frame):
         actions.pack(fill="x", pady=(8, 0))
         ligne = ttk.Frame(actions)
         ligne.pack(fill="x")
-        ttk.Label(ligne, text="Budget par résolution (s) :").pack(side="left")
+        installer_tooltip(ttk.Label(ligne, text="Budget par résolution (s) :"), AIDE_TEXTES["budget"]).pack(side="left")
         self.budget = tk.DoubleVar(value=60.0)
-        ttk.Spinbox(
+        spin_budget = ttk.Spinbox(
             ligne, from_=1.0, to=600.0, increment=10.0,
             textvariable=self.budget, width=6,
-        ).pack(side="left", padx=(4, 12))
+        )
+        spin_budget.pack(side="left", padx=(4, 12))
+        installer_tooltip(spin_budget, AIDE_TEXTES["budget"])
+        ttk.Label(ligne, text="Preset :").pack(side="left", padx=(8, 2))
+        self.preset_var = tk.StringVar(value="Standard (60 s)")
+        preset = ttk.Combobox(
+            ligne, textvariable=self.preset_var,
+            values=tuple(PRESETS_INVERSE.keys()), state="readonly", width=16,
+        )
+        preset.pack(side="left", padx=(0, 8))
+        preset.bind("<<ComboboxSelected>>", self._appliquer_preset)
         self.bouton_apprendre = ttk.Button(
-            ligne, text="Apprendre les poids (w*)", command=self.demander
+            ligne, text="Apprendre les poids (w*)", command=self.demander,
+            style="Primary.TButton",
         )
         self.bouton_apprendre.pack(side="left")
         ttk.Button(ligne, text="Effacer", command=self.effacer).pack(
             side="left", padx=(8, 0)
         )
+        self.progression = ttk.Progressbar(ligne, orient="horizontal", length=170, mode="determinate", maximum=100)
+        self.progression.pack(side="left", padx=(10, 0))
         self.etat = ttk.Label(ligne, text="", foreground="#555555")
-        self.etat.pack(side="left", padx=(12, 0))
+        self.etat.pack(side="left", padx=(10, 0))
+        self.raison = ttk.Label(actions, text="", foreground="#8a5a00")
+        self.raison.pack(anchor="w", pady=(4, 0))
 
         bas = ttk.Frame(self)
         bas.pack(side="bottom", fill="x", pady=(8, 0))
@@ -129,7 +145,19 @@ class InverseFrame(ttk.Frame):
 
         resultat = ttk.LabelFrame(self, text=" Résultat de l'inversion ", padding=6)
         resultat.pack(fill="both", expand=True, pady=(8, 0))
-        self.texte_resultat = tk.Text(resultat, wrap="word")
+
+        comp = ttk.Frame(resultat)
+        comp.pack(fill="x", pady=(0, 6))
+        ttk.Label(comp, text="Comparatif poids (actuels vs w*) :", font=("Segoe UI", 9, "bold")).pack(anchor="w")
+        self.arbre_cmp = ttk.Treeview(comp, columns=("source","f1","f2","f3"), show="headings", height=3)
+        for col, titre, w in (("source","",140),("f1","f1 (équilibre)",110),("f2","f2 (groupes)",110),("f3","f3 (conflits)",110)):
+            self.arbre_cmp.heading(col, text=titre)
+            self.arbre_cmp.column(col, width=w, anchor="w")
+        self.arbre_cmp.pack(fill="x", pady=(2, 2))
+        self.interpretation = ttk.Label(comp, text="", foreground="#555555", wraplength=980, justify="left")
+        self.interpretation.pack(anchor="w")
+
+        self.texte_resultat = tk.Text(resultat, wrap="word", height=8)
         self.texte_resultat.pack(fill="both", expand=True)
         self.texte_resultat.config(state="disabled")
 
@@ -291,12 +319,26 @@ class InverseFrame(ttk.Frame):
         self.texte_resultat.insert("1.0", texte)
         self.texte_resultat.config(state="disabled")
 
+    def _appliquer_preset(self, _event=None):
+        valeur = PRESETS_INVERSE.get(self.preset_var.get())
+        if valeur is not None:
+            self.budget.set(float(valeur))
+
     def _maj_boutons(self):
         pret = self.aff_star is not None and not self._en_cours
         faisable = self.evaluation is None or self.evaluation.faisable
-        self.bouton_apprendre.config(
-            state="normal" if (pret and faisable) else "disabled"
-        )
+        peut_apprendre = pret and faisable
+        self.bouton_apprendre.config(state="normal" if peut_apprendre else "disabled")
+        if self._en_cours:
+            raison = "Apprentissage en cours…"
+        elif self.aff_star is None:
+            raison = "Choisissez une affectation de référence (solution ou CSV)."
+        elif not faisable:
+            raison = "a* est infaisable avec l'instance/profil actuel."
+        else:
+            raison = ""
+        if hasattr(self, "raison"):
+            self.raison.config(text=raison)
         self.bouton_appliquer.config(
             state="normal" if (self.resultat and self.resultat.get("w_etoile")
                                and not self._en_cours) else "disabled"
@@ -327,8 +369,15 @@ class InverseFrame(ttk.Frame):
         self._ecrire_resultat("")
         self._en_cours = True
         self._debut = time.monotonic()
+        self._budget_courant = float(budget)
         self._maj_boutons()
-        self.etat.config(text="Apprentissage en cours… 0.0 s")
+        if hasattr(self, "progression"):
+            try:
+                self.progression.stop()
+                self.progression.configure(mode="determinate", maximum=100, value=0)
+            except Exception:
+                pass
+        self.etat.config(text="Apprentissage en cours… 0.0 s / %.0f s (0%%)" % self._budget_courant)
         self.after(120, self._verifier_file)
         self.after(200, self._maj_temps)
         fil = threading.Thread(
@@ -352,7 +401,15 @@ class InverseFrame(ttk.Frame):
         if not self._en_cours or self._debut is None:
             return
         ecoule = time.monotonic() - self._debut
-        self.etat.config(text="Apprentissage en cours… %.1f s" % ecoule)
+        budget = float(getattr(self, "_budget_courant", 0) or 0)
+        pct = 0.0 if budget <= 0 else min(100.0, 100.0 * ecoule / budget)
+        if hasattr(self, "progression"):
+            try:
+                self.progression.configure(mode="determinate", maximum=100)
+                self.progression["value"] = pct
+            except Exception:
+                pass
+        self.etat.config(text="Apprentissage en cours… %.1f s / %.0f s (%.0f%%)" % (ecoule, budget, pct))
         self.after(200, self._maj_temps)
 
     def _verifier_file(self):
@@ -364,10 +421,18 @@ class InverseFrame(ttk.Frame):
             self.after(120, self._verifier_file)
             return
         self._en_cours = False
+        if hasattr(self, "progression"):
+            try:
+                self.progression.stop()
+                self.progression.configure(mode="determinate", maximum=100, value=100)
+            except Exception:
+                pass
         if genre == "erreur":
             self.etat.config(text="Erreur pendant l'inversion.")
             self._maj_boutons()
-            messagebox.showerror("Optimisation inverse", contenu, parent=self)
+            details = contenu if isinstance(contenu, str) else str(contenu)
+            msg = details.splitlines()[-1] if details else "Erreur inconnue"
+            afficher_erreur(self, "Optimisation inverse", msg, details)
             return
         resultat, evaluation, ecoule = contenu
         self.resultat = resultat
@@ -376,12 +441,53 @@ class InverseFrame(ttk.Frame):
         self.etat.config(text="Terminé en %.1f s" % ecoule)
         self._maj_boutons()
 
+    def _poids_actuels(self):
+        try:
+            p = self.app.parametres.get()["poids"]
+            return (float(p.get("f1",0)), float(p.get("f2",0)), float(p.get("f3",0)))
+        except Exception:
+            return (0.0,0.0,0.0)
+
+    def _maj_comparatif(self, w_star=None):
+        if not hasattr(self, "arbre_cmp"):
+            return
+        for item in self.arbre_cmp.get_children():
+            self.arbre_cmp.delete(item)
+        act = self._poids_actuels()
+        self.arbre_cmp.insert("", "end", values=("Poids actuels", "%.2f" % act[0], "%.2f" % act[1], "%.2f" % act[2]))
+        if w_star is None:
+            self.arbre_cmp.insert("", "end", values=("w* (appris)", "—", "—", "—"))
+            self.arbre_cmp.insert("", "end", values=("Delta (w* - actuel)", "—", "—", "—"))
+            if hasattr(self, "interpretation"):
+                self.interpretation.config(text="")
+            return
+        w = arrondir_poids(w_star)
+        self.arbre_cmp.insert("", "end", values=("w* (appris)", "%.2f" % w[0], "%.2f" % w[1], "%.2f" % w[2]))
+        delta = (w[0]-act[0], w[1]-act[1], w[2]-act[2])
+        self.arbre_cmp.insert("", "end", values=("Delta (w* - actuel)", "%+.2f" % delta[0], "%+.2f" % delta[1], "%+.2f" % delta[2]))
+        if hasattr(self, "interpretation"):
+            self.interpretation.config(text=self._interpreter_w(w))
+
+    def _interpreter_w(self, w):
+        parts = []
+        if w[2] <= 0.001:
+            parts.append("f3=0 : l'affectation ne cherche pas à réduire les conflits de parallélisation (preuve souvent plus facile, mais conflits non optimisés).")
+        if w[1] >= 0.7:
+            parts.append("f2 dominant : priorité forte à l'ouverture minimale de groupes.")
+        if w[0] >= 0.4:
+            parts.append("f1 élevé : l'équilibre des effectifs compte beaucoup.")
+        if not parts:
+            parts.append("Pondération mixte : compromis entre équilibre (f1), nombre de groupes (f2) et conflits (f3).")
+        return "Interprétation : " + " ".join(parts)
+
     def _afficher_resultat(self, r, ecoule):
         if r is None:
+            self._maj_comparatif(None)
             self._ecrire_resultat("a* est infaisable : aucun poids ne peut l'expliquer.")
             return
         w = r["w_etoile"]
         if w is None:
+            self._maj_comparatif(None)
             self._ecrire_resultat("\n".join((
                 "Aucune pondération ne rend a* optimale (%d candidats, %d tour(s))."
                 % (r["nb_candidats"], r["tours"]),
@@ -389,6 +495,7 @@ class InverseFrame(ttk.Frame):
                 "de poids >= 0 testé. L'admin n'est l'optimum d'aucune pondération.",
             )))
             return
+        self._maj_comparatif(w)
         w_aff = arrondir_poids(w)
         preuve = (
             "optimalité prouvée" if r["preuve_optimale"]
@@ -396,9 +503,9 @@ class InverseFrame(ttk.Frame):
         )
         retrouve = "Oui" if r["retrouve_a"] else "Non (un meilleur candidat existe)"
         lignes = [
-            "w* = (f1=%.4f, f2=%.4f, f3=%.4f)  → appliqué : (%.2f, %.2f, %.2f)"
+            "w* = (f1=%.4f, f2=%.4f, f3=%.4f)  -> appliqué : (%.2f, %.2f, %.2f)"
             % (w[0], w[1], w[2], *w_aff),
-            "a* optimale sous w* : %s — %s" % (retrouve, preuve),
+            "a* optimale sous w* : %s - %s" % (retrouve, preuve),
             "Critères actifs : %s | candidats : %d | tours : %d | temps : %.1f s"
             % (", ".join(r["criteres_actifs"]), r["nb_candidats"], r["tours"], ecoule),
             "Ex-aequo : %d | marge minimale : %.6f"
@@ -406,8 +513,8 @@ class InverseFrame(ttk.Frame):
             "",
             "Score de a* sous w* : %s | score ré-optimisé : %s"
             % (
-                "—" if r["score_etoile_w"] is None else "%.6f" % r["score_etoile_w"],
-                "—" if r["score_reprise"] is None else "%.6f" % r["score_reprise"],
+                "-" if r["score_etoile_w"] is None else "%.6f" % r["score_etoile_w"],
+                "-" if r["score_reprise"] is None else "%.6f" % r["score_reprise"],
             ),
         ]
         self._ecrire_resultat("\n".join(lignes))

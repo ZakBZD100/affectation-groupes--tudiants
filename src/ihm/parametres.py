@@ -6,13 +6,15 @@ from tkinter import ttk
 
 from .chemins import SRC  # noqa: F401  (configure sys.path)
 from .donnees import LANGUES
+from .ui_utils import AIDE_TEXTES, PRESETS_RESOLUTION, installer_tooltip
 from evaluation import POIDS_DEFAUT
 from groupes import PROFILS_CAPACITES
 
 
 class ParametresFrame(ttk.LabelFrame):
-    def __init__(self, parent):
+    def __init__(self, parent, on_change=None):
         super().__init__(parent, text=" 2. Paramètres du solveur ", padding=8)
+        self.on_change = on_change
         self.f1 = tk.DoubleVar(value=POIDS_DEFAUT["f1"])
         self.f2 = tk.DoubleVar(value=POIDS_DEFAUT["f2"])
         self.f3 = tk.DoubleVar(value=POIDS_DEFAUT["f3"])
@@ -37,17 +39,24 @@ class ParametresFrame(ttk.LabelFrame):
             for langue in LANGUES
         }
         self._construire()
+        self._lier_traces()
 
     def _construire(self):
         poids = ttk.LabelFrame(self, text="Score (poids)", padding=6)
         poids.pack(fill="x")
-        ttk.Label(poids, text="Pondération :").pack(side="left")
-        for titre, variable in (("f1 équilibre", self.f1), ("f2 groupes", self.f2), ("f3 conflits", self.f3)):
-            ttk.Label(poids, text=titre).pack(side="left", padx=(12, 2))
-            ttk.Spinbox(
+        installer_tooltip(ttk.Label(poids, text="Pondération :"), AIDE_TEXTES["poids"]).pack(side="left")
+        for titre, variable, aide in (
+            ("f1 équilibre", self.f1, AIDE_TEXTES["f1"]),
+            ("f2 groupes", self.f2, AIDE_TEXTES["f2"]),
+            ("f3 conflits", self.f3, AIDE_TEXTES["f3"]),
+        ):
+            installer_tooltip(ttk.Label(poids, text=titre), aide).pack(side="left", padx=(12, 2))
+            spin = ttk.Spinbox(
                 poids, from_=0.0, to=1.0, increment=0.05,
                 textvariable=variable, width=6, format="%.2f",
-            ).pack(side="left")
+            )
+            spin.pack(side="left")
+            installer_tooltip(spin, aide)
         ttk.Label(
             poids, text="(somme > 0 ; le score évaluateur utilise ces mêmes poids)",
             foreground="#555555",
@@ -67,8 +76,10 @@ class ParametresFrame(ttk.LabelFrame):
         )
         self.profil_combo.pack(side="left", padx=(4, 16))
         self.profil_combo.bind("<<ComboboxSelected>>", self._sur_profil)
-        ttk.Label(ligne, text="Marge de groupes :").pack(side="left")
-        ttk.Spinbox(ligne, from_=0, to=5, textvariable=self.marge, width=4).pack(side="left", padx=(4, 8))
+        installer_tooltip(ttk.Label(ligne, text="Marge de groupes :"), AIDE_TEXTES["marge"]).pack(side="left")
+        spin_marge = ttk.Spinbox(ligne, from_=0, to=5, textvariable=self.marge, width=4)
+        spin_marge.pack(side="left", padx=(4, 8))
+        installer_tooltip(spin_marge, AIDE_TEXTES["marge"])
         ttk.Label(
             ligne,
             text="(0 = pool minimal, meilleur pour prouver l'optimalité)",
@@ -95,22 +106,22 @@ class ParametresFrame(ttk.LabelFrame):
         contraintes.pack(fill="x", pady=(6, 0))
         cat = ttk.Frame(contraintes)
         cat.pack(fill="x")
-        ttk.Label(cat, text="k par catégorie :").pack(side="left")
+        installer_tooltip(ttk.Label(cat, text="k par catégorie :"), AIDE_TEXTES["k_par_categorie"]).pack(side="left")
         for type_, (actif, valeur) in self.k_types.items():
             ttk.Checkbutton(cat, text=type_, variable=actif).pack(side="left", padx=(10, 2))
             ttk.Spinbox(cat, from_=0, to=100, textvariable=valeur, width=4).pack(side="left")
 
         langues = ttk.Frame(contraintes)
         langues.pack(fill="x", pady=(4, 0))
-        ttk.Label(langues, text="k par langue (LV2) :").pack(side="left")
+        installer_tooltip(ttk.Label(langues, text="k par langue (LV2) :"), AIDE_TEXTES["k_par_langue"]).pack(side="left")
         for langue, (actif, valeur) in self.k_langues.items():
             ttk.Checkbutton(langues, text=langue, variable=actif).pack(side="left", padx=(10, 2))
             ttk.Spinbox(langues, from_=0, to=100, textvariable=valeur, width=4).pack(side="left")
 
         total = ttk.Frame(contraintes)
         total.pack(fill="x", pady=(4, 0))
-        ttk.Checkbutton(total, text="Imposer k total =", variable=self.k_impose).pack(side="left")
-        ttk.Spinbox(total, from_=1, to=100, textvariable=self.k_valeur, width=5).pack(side="left", padx=(4, 16))
+        installer_tooltip(ttk.Checkbutton(total, text="Imposer k total =", variable=self.k_impose), AIDE_TEXTES["k"]).pack(side="left")
+        installer_tooltip(ttk.Spinbox(total, from_=1, to=100, textvariable=self.k_valeur, width=5), AIDE_TEXTES["k"]).pack(side="left", padx=(4, 16))
         ttk.Label(
             total, text="(laisser libre pour que le solveur choisisse k automatiquement)",
             foreground="#555555",
@@ -118,8 +129,19 @@ class ParametresFrame(ttk.LabelFrame):
 
         bas = ttk.Frame(self)
         bas.pack(fill="x", pady=(8, 0))
-        ttk.Label(bas, text="Timeout (s) :").pack(side="left")
-        ttk.Spinbox(bas, from_=1, to=600, increment=30, textvariable=self.timeout, width=6).pack(side="left", padx=(4, 12))
+        installer_tooltip(ttk.Label(bas, text="Timeout (s) :"), AIDE_TEXTES["timeout"]).pack(side="left")
+        spin_timeout = ttk.Spinbox(bas, from_=1, to=600, increment=30, textvariable=self.timeout, width=6)
+        spin_timeout.pack(side="left", padx=(4, 12))
+        installer_tooltip(spin_timeout, AIDE_TEXTES["timeout"])
+        ttk.Label(bas, text="Preset :").pack(side="left", padx=(8, 2))
+        self.preset_var = tk.StringVar(value="Équilibré (120 s)")
+        preset = ttk.Combobox(
+            bas, textvariable=self.preset_var,
+            values=tuple(PRESETS_RESOLUTION.keys()),
+            state="readonly", width=22,
+        )
+        preset.pack(side="left", padx=(0, 8))
+        preset.bind("<<ComboboxSelected>>", self._appliquer_preset)
         ttk.Label(
             bas,
             text="Le greedy est toujours comparé. Pour prouver OPTIMAL : marge 0 + timeout élevé.",
@@ -127,11 +149,38 @@ class ParametresFrame(ttk.LabelFrame):
         ).pack(side="left", padx=(0, 8))
         ttk.Button(bas, text="Réinitialiser", command=self.reinitialiser).pack(side="right")
 
+    def _lier_traces(self):
+        vars_ = [self.f1, self.f2, self.f3, self.profil, self.timeout,
+                 self.k_impose, self.k_valeur, self.marge]
+        vars_ += list(self.capacites.values())
+        for actif, val in self.k_types.values():
+            vars_ += [actif, val]
+        for actif, val in self.k_langues.values():
+            vars_ += [actif, val]
+        for v in vars_:
+            try:
+                v.trace_add("write", self._notifier)
+            except Exception:
+                pass
+
+    def _notifier(self, *_args):
+        if self.on_change:
+            self.on_change()
+
     def _sur_profil(self, _event=None):
         profil = self.profil.get()
         if profil in PROFILS_CAPACITES:
             for type_, valeur in PROFILS_CAPACITES[profil].items():
                 self.capacites[type_].set(valeur)
+        self._notifier()
+
+    def _appliquer_preset(self, _event=None):
+        preset = PRESETS_RESOLUTION.get(self.preset_var.get())
+        if not preset:
+            return
+        self.timeout.set(preset["timeout"])
+        self.marge.set(preset["marge"])
+        self._notifier()
 
     def reinitialiser(self):
         self.f1.set(POIDS_DEFAUT["f1"])
@@ -150,6 +199,7 @@ class ParametresFrame(ttk.LabelFrame):
         for actif, valeur in self.k_langues.values():
             actif.set(False)
             valeur.set(0)
+        self._notifier()
 
     def get(self):
         """Retourne les paramètres validés, prêts pour `resoudre`."""

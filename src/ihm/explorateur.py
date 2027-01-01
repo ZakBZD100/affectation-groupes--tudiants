@@ -43,16 +43,35 @@ class ExplorateurFrame(ttk.Frame):
         self.chemin_var = tk.StringVar(value="")
         ttk.Label(haut, textvariable=self.chemin_var).pack(side="left", padx=(6, 10))
         ttk.Button(haut, text="Choisir un autre CSV…", command=self.choisir).pack(side="left")
+        ttk.Button(haut, text="Charger cette instance", command=self.charger_instance_selectionnee).pack(side="left", padx=(8,0))
         self.info = ttk.Label(haut, text="")
         self.info.pack(side="right")
+
+        filtres = ttk.Frame(self)
+        filtres.pack(fill="x", pady=(0, 6))
+        ttk.Label(filtres, text="Recherche :").pack(side="left")
+        self.recherche = tk.StringVar()
+        ttk.Entry(filtres, textvariable=self.recherche, width=24).pack(side="left", padx=(4, 12))
+        ttk.Label(filtres, text="Statut :").pack(side="left")
+        self.filtre_statut = tk.StringVar(value="Tous")
+        ttk.Combobox(filtres, textvariable=self.filtre_statut, values=("Tous","OPTIMAL","FEASIBLE","ERREUR"), state="readonly", width=10).pack(side="left", padx=(4, 12))
+        ttk.Label(filtres, text="Catégorie :").pack(side="left")
+        self.filtre_cat = tk.StringVar(value="Toutes")
+        self.combo_cat = ttk.Combobox(filtres, textvariable=self.filtre_cat, values=("Toutes",), state="readonly", width=14)
+        self.combo_cat.pack(side="left", padx=(4, 0))
+        self.recherche.trace_add("write", lambda *_: self._rafraichir_table())
+        self.filtre_statut.trace_add("write", lambda *_: self._rafraichir_table())
+        self.filtre_cat.trace_add("write", lambda *_: self._rafraichir_table())
 
         haut_table = ttk.Frame(self)
         haut_table.pack(fill="both", expand=True)
         colonnes = tuple(c[0] for c in COLONNES_VUES)
         self.arbre = ttk.Treeview(haut_table, columns=colonnes, show="headings", height=11)
         for cle, titre, largeur in COLONNES_VUES:
-            self.arbre.heading(cle, text=titre)
+            self.arbre.heading(cle, text=titre, command=lambda c=cle: self._trier(c))
             self.arbre.column(cle, width=largeur, anchor="w")
+        self._tri_col = None
+        self._tri_rev = False
         barre = ttk.Scrollbar(haut_table, orient="vertical", command=self.arbre.yview)
         self.arbre.configure(yscrollcommand=barre.set)
         self.arbre.pack(side="left", fill="both", expand=True)
@@ -107,14 +126,47 @@ class ExplorateurFrame(ttk.Frame):
         self.chemin_instances = chemin
         self.chemin_var.set(chemin)
         self.info.config(text="%d instance(s)" % len(self.lignes))
+        cats = sorted({(l.get("categorie") or "").strip() for l in self.lignes if (l.get("categorie") or "").strip()})
+        if hasattr(self, "combo_cat"):
+            self.combo_cat["values"] = ("Toutes",) + tuple(cats)
+        self._rafraichir_table()
+
+    def _lignes_filtrees(self):
+        q = (self.recherche.get() if hasattr(self, "recherche") else "").strip().lower()
+        statut = self.filtre_statut.get() if hasattr(self, "filtre_statut") else "Tous"
+        cat = self.filtre_cat.get() if hasattr(self, "filtre_cat") else "Toutes"
+        out = []
+        for i, l in enumerate(self.lignes):
+            if statut != "Tous" and (l.get("statut") or "") != statut:
+                continue
+            if cat != "Toutes" and (l.get("categorie") or "") != cat:
+                continue
+            texte = " ".join(str(l.get(c, "")) for c, *_ in COLONNES_VUES).lower()
+            if q and q not in texte:
+                continue
+            out.append((i, l))
+        return out
+
+    def _rafraichir_table(self):
+        lignes = self._lignes_filtrees()
+        if self._tri_col:
+            col = self._tri_col
+            def cle(item):
+                v = str(item[1].get(col, "")).strip()
+                try:
+                    return (0, float(v))
+                except Exception:
+                    return (1, v.lower())
+            lignes.sort(key=cle, reverse=self._tri_rev)
         self.arbre.delete(*self.arbre.get_children())
-        for index, ligne in enumerate(self.lignes):
-            self.arbre.insert(
-                "",
-                "end",
-                iid=str(index),
-                values=tuple(ligne.get(cle, "") for cle, *_ in COLONNES_VUES),
-            )
+        for index, ligne in lignes:
+            self.arbre.insert("", "end", iid=str(index), values=tuple(ligne.get(cle, "") for cle, *_ in COLONNES_VUES))
+        self.info.config(text="%d / %d instance(s)" % (len(lignes), len(self.lignes)))
+
+    def _trier(self, col):
+        self._tri_rev = (self._tri_col == col and not self._tri_rev)
+        self._tri_col = col
+        self._rafraichir_table()
 
     def choisir(self):
         chemin = filedialog.askopenfilename(
@@ -124,6 +176,34 @@ class ExplorateurFrame(ttk.Frame):
         )
         if chemin:
             self.charger(os.path.dirname(chemin))
+
+    def charger_instance_selectionnee(self):
+        selection = self.arbre.selection()
+        if not selection:
+            messagebox.showinfo("Instances", "Sélectionnez une instance dans la liste.", parent=self)
+            return
+        ligne = self.lignes[int(selection[0])]
+        nom = ligne.get("nom", "")
+        # try to load into Data tab via instances precalc
+        app = self.winfo_toplevel()
+        if not hasattr(app, "donnees"):
+            return
+        try:
+            from .instances import lire_instances_precalculees
+            for cand in lire_instances_precalculees():
+                if cand["instance"].nom == nom:
+                    app.donnees._instances_generees = [cand["instance"]]
+                    app.donnees.source.set("genere")
+                    app.donnees._changer_source()
+                    app.donnees.liste_gen.config(values=[cand["instance"].nom])
+                    app.donnees.liste_gen.current(0)
+                    app.donnees._selection_generee()
+                    app.notebook.select(app.donnees)
+                    app._changement_donnees()
+                    return
+            messagebox.showinfo("Instances", "Instance '%s' introuvable dans exports/etudiants.csv." % nom, parent=self)
+        except Exception as e:
+            messagebox.showerror("Instances", str(e), parent=self)
 
     def _selection(self, _evenement=None):
         selection = self.arbre.selection()

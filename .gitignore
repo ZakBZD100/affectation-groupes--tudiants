@@ -23,3 +23,6 @@ docs/Sujet/
 livrables/*
 !livrables/rapport.pdf
 !livrables/soutenance_finale.pdf
+
+# config UI locale (persistée)
+config_ui.json

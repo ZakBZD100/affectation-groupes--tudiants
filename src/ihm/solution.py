@@ -73,13 +73,18 @@ def resoudre_interface(instance, params):
         if aff
         else None
     )
+    # Ne garder que les groupes réellement ouverts (effectif > 0) : le pool
+    # contient aussi des candidats fermés (marge/capacité) qu'il ne faut pas
+    # exposer comme des groupes "vides".
+    groupes_ouverts = [g for g in groupes if eff.get(g.nom, 0) > 0]
+    eff_ouverts = {g.nom: eff.get(g.nom, 0) for g in groupes_ouverts}
     return {
         "instance": instance,
         "statut": statut,
         "aff": aff,
-        "eff": eff,
+        "eff": eff_ouverts,
         "ind": ind,
-        "groupes": groupes,
+        "groupes": groupes_ouverts,
         "evaluation": evaluation,
     }
 

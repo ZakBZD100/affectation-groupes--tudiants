@@ -155,12 +155,13 @@ class StructureFrame(ttk.Frame):
         for g in tp:
             par_parent.setdefault(g.parent, []).append(g)
 
-        x_td, largeur_td = 24, 300
-        x_tp, largeur_tp = 430, 300
+        x_td, largeur_td = 24, 340
+        x_tp, largeur_tp = 470, 340
+        pas = 96
         y = 20
         for groupe in td:
             enfants = par_parent.get(groupe.nom, [])
-            hauteur_bloc = max(70, 66 * max(1, len(enfants)))
+            hauteur_bloc = max(92, pas * max(1, len(enfants)))
             y_td = y
             bas = self._boite(
                 x_td, y_td, largeur_td, comp[groupe.nom], groupe.nom + "  (TD)"
@@ -168,7 +169,7 @@ class StructureFrame(ttk.Frame):
             # Chaque TP enfant part du milieu droit du TD.
             depart = (x_td + largeur_td, (y_td + bas) // 2)
             for index, enfant in enumerate(enfants):
-                y_tp = y_td + index * 66
+                y_tp = y_td + index * pas
                 bas_tp = self._boite(
                     x_tp,
                     y_tp,
@@ -186,7 +187,7 @@ class StructureFrame(ttk.Frame):
                     fill="#888888",
                     width=1,
                 )
-            y += hauteur_bloc + 18
+            y += hauteur_bloc + 20
 
         # TP dont le parent n'est pas un TD ouvert : on les montre à part.
         orphelins = [g for g in tp if not g.parent or g.parent not in {t.nom for t in td}]
@@ -198,12 +199,12 @@ class StructureFrame(ttk.Frame):
             for index, enfant in enumerate(orphelins):
                 self._boite(
                     x_tp,
-                    y + index * 66,
+                    y + index * pas,
                     largeur_tp,
                     comp[enfant.nom],
                     enfant.nom + "  (TP)",
                 )
-            y += 66 * len(orphelins)
+            y += pas * len(orphelins)
 
         if not td and not tp:
             self.canvas.create_text(
@@ -211,31 +212,31 @@ class StructureFrame(ttk.Frame):
             )
             y += 30
 
-        self.canvas.configure(scrollregion=(0, 0, x_tp + largeur_tp + 30, y + 20))
+        self.canvas.configure(scrollregion=(0, 0, x_tp + largeur_tp + 40, y + 24))
 
     def _boite(self, x, y, largeur, donnees, titre):
         """Dessine une boîte (titre, barre de langues, détail). Retourne le bas."""
-        hauteur = 60
+        hauteur = 76
         self.canvas.create_rectangle(
             x, y, x + largeur, y + hauteur, outline="#444444", fill="#FAFAFA"
         )
         self.canvas.create_text(
-            x + 10,
-            y + 8,
+            x + 12,
+            y + 10,
             anchor="nw",
             text=titre,
             font=("TkDefaultFont", 10, "bold"),
         )
         self.canvas.create_text(
-            x + largeur - 10,
-            y + 8,
+            x + largeur - 12,
+            y + 10,
             anchor="ne",
             text="%d étudiant(s)" % donnees["total"],
             font=("TkDefaultFont", 9),
         )
         total = donnees["total"] or 1
-        x_barre = x + 10
-        largeur_barre = largeur - 20
+        x_barre = x + 12
+        largeur_barre = largeur - 24
         for langue in LANGUES:
             effectif = donnees["langues"].get(langue, 0)
             if effectif <= 0:
@@ -243,9 +244,9 @@ class StructureFrame(ttk.Frame):
             part = largeur_barre * effectif / total
             self.canvas.create_rectangle(
                 x_barre,
-                y + 30,
+                y + 32,
                 x_barre + part,
-                y + 46,
+                y + 50,
                 fill=COULEURS[langue],
                 outline="",
             )
@@ -256,11 +257,12 @@ class StructureFrame(ttk.Frame):
             if donnees["langues"].get(langue, 0)
         )
         self.canvas.create_text(
-            x + 10,
-            y + 50,
+            x + 12,
+            y + 56,
             anchor="nw",
             text=detail or "—",
             font=("TkDefaultFont", 8),
             fill="#333333",
+            width=largeur - 24,
         )
         return y + hauteur

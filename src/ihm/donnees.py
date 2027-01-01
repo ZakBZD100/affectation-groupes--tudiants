@@ -225,7 +225,10 @@ class DonneesFrame(ttk.LabelFrame):
         ttk.Label(haut, text="n :").pack(side="left")
         self.n_gen = tk.StringVar(value="80")
         ttk.Spinbox(haut, from_=50, to=100, textvariable=self.n_gen, width=6).pack(side="left", padx=4)
-        ttk.Button(haut, text="Générer", command=self.generer).pack(side="left", padx=(16, 0))
+        self.btn_generer = ttk.Button(haut, text="Générer", command=self.generer)
+        self.btn_generer.pack(side="left", padx=(16, 0))
+        self.etat_gen = ttk.Label(haut, text="", foreground="#555555")
+        self.etat_gen.pack(side="left", padx=(10, 0))
 
         options = ttk.Frame(self.genere)
         options.pack(fill="x", pady=(0, 6))
@@ -247,9 +250,15 @@ class DonneesFrame(ttk.LabelFrame):
         ttk.Label(bas, text="Instances générées :").pack(side="left")
         self.liste_gen = ttk.Combobox(bas, state="readonly", width=42)
         self.liste_gen.pack(side="left", padx=(6, 0))
-        self.liste_gen.bind("<<ComboboxSelected>>", lambda _e: self._notifier())
+        self.liste_gen.bind("<<ComboboxSelected>>", self._selection_generee)
         self.info_gen = ttk.Label(self.genere, text="")
         self.info_gen.pack(anchor="w", pady=(6, 0))
+
+        self.arbre_gen = self._arbre(
+            self.genere,
+            ("id", "lv2", "statut", "choix_tardif"),
+            {"id": 50, "lv2": 110, "statut": 100, "choix_tardif": 100},
+        )
 
     @staticmethod
     def _arbre(parent, colonnes, largeurs):
@@ -302,6 +311,28 @@ class DonneesFrame(ttk.LabelFrame):
             text="%d étudiant(s) — double-cliquez une ligne pour la modifier"
             % len(self.lignes)
         )
+        self._notifier()
+
+    def _afficher_apercu_genere(self):
+        if not hasattr(self, "arbre_gen"):
+            return
+        self.arbre_gen.delete(*self.arbre_gen.get_children())
+        if not self._instances_generees or not self.liste_gen.get():
+            return
+        instance = self._instances_generees[self.liste_gen.current()]
+        for e in instance.etudiants[:500]:
+            self.arbre_gen.insert(
+                "",
+                "end",
+                values=(e.id, e.lv2, e.statut, "oui" if e.choix_tardif else "non"),
+            )
+        if len(instance.etudiants) > 500:
+            self.info_gen.config(
+                text=self.info_gen.cget("text") + " — aperçu limité à 500 lignes"
+            )
+
+    def _selection_generee(self, _event=None):
+        self._afficher_apercu_genere()
         self._notifier()
 
     def ajouter_ligne(self):
@@ -408,6 +439,14 @@ class DonneesFrame(ttk.LabelFrame):
             graine = int(self.graine_gen.get())
             n = int(self.n_gen.get())
             mode = self.mode_genre.get()
+        except Exception as erreur:
+            messagebox.showerror("Génération", str(erreur), parent=self)
+            return
+        if hasattr(self, "etat_gen"):
+            self.etat_gen.config(text="Génération…")
+            self.btn_generer.config(state="disabled")
+        self.update_idletasks()
+        try:
             if mode == "Unitaire":
                 self._instances_generees = [
                     generer_instance(
@@ -422,6 +461,9 @@ class DonneesFrame(ttk.LabelFrame):
             else:
                 self._instances_generees = list(generer_instances_extremes(seed=0))
         except Exception as erreur:
+            if hasattr(self, "etat_gen"):
+                self.etat_gen.config(text="")
+                self.btn_generer.config(state="normal")
             messagebox.showerror("Génération", str(erreur), parent=self)
             return
         self.liste_gen.config(values=[i.nom for i in self._instances_generees])
@@ -431,6 +473,10 @@ class DonneesFrame(ttk.LabelFrame):
             text="%d instance(s) — graine blake2b, identique au générateur du projet"
             % len(self._instances_generees)
         )
+        if hasattr(self, "etat_gen"):
+            self.etat_gen.config(text="Terminé.")
+            self.btn_generer.config(state="normal")
+        self._afficher_apercu_genere()
         self._notifier()
 
     # ---------- API ----------
